@@ -69,7 +69,7 @@ The commands
   project  up down release ask lock unlock grant run status
   screen   snapshot shot size tap press swipe pinch rotate type fill key wait do
   device   list connect disconnect pair pin use forget boot clone delete shutdown reverse net
-  app      install launch stop open logs notifications info push
+  app      install launch stop open logs notifications info version push
   host     list enable disable budget
   panel    display
   this     mirror stream record doctor daemon hook
@@ -1313,6 +1313,14 @@ Android only; a simulator has no command that reads its notification center."#)]
 The raw `dumpsys package` record. A read, so it works on a handset its owner
 touched by hand, the way `app install` does. Android only."#)]
     Info { app: String },
+    /// Print an installed app's version and build as JSON
+    #[command(after_help = r#"Examples:
+  phone app version -t pixel_7-api36 com.example.app
+
+{"app","device","installed","version","build"}: versionName and versionCode on
+Android, CFBundleShortVersionString and CFBundleVersion on a simulator. An app
+that is not installed prints installed false and nulls. A read, like `app info`."#)]
+    Version { app: String },
 
     /// Write a file into an app's private data, through run-as
     #[command(after_help = r#"Examples:

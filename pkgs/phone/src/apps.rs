@@ -573,6 +573,93 @@ pub async fn info(server: &Server, device: &Device, app: &str) -> Result<String>
     Ok(out.stdout)
 }
 
+pub async fn version(server: &Server, device: &Device, app: &str) -> Result<serde_json::Value> {
+    let app = app_id(app)?;
+
+    let found = match device.platform {
+        Platform::Ios => bail!("cannot read app versions on an iPhone from here"),
+        Platform::Simulator => {
+            let ran = crate::actions::where_of(device)
+                .exec(r#"xcrun simctl listapps "$1""#, &[simctl::udid(device)?], STOP_TIMEOUT)
+                .await?;
+
+            if !ran.ok() {
+                bail!("{}", ran.said);
+            }
+
+            bundle_version(&ran.text(), app)
+        }
+        _ => {
+            let serial = attached(server, device).await?;
+            let out = adb::run_timeout(
+                server,
+                &["-s", &serial, "shell", &format!("dumpsys package {app}")],
+                STOP_TIMEOUT,
+            )
+            .await?;
+
+            if !out.ok() {
+                bail!("{}", out.stderr.trim());
+            }
+
+            package_version(&out.stdout, app)
+        }
+    };
+
+    let installed = found.is_some();
+    let (version, build) = found.unwrap_or_default();
+
+    Ok(serde_json::json!({
+        "app": app,
+        "device": device.label,
+        "installed": installed,
+        "version": version,
+        "build": build,
+    }))
+}
+
+fn package_version(dump: &str, app: &str) -> Option<(Option<String>, Option<String>)> {
+    let header = format!("Package [{app}]");
+    let mut lines = dump.lines().skip_while(|l| !l.trim_start().starts_with(&header));
+    let depth = indent(lines.next()?);
+    let (mut name, mut code) = (None, None);
+
+    for line in lines.take_while(|l| indent(l) > depth) {
+        for word in line.split_whitespace() {
+            if let Some(v) = word.strip_prefix("versionName=") {
+                name.get_or_insert(v.to_string());
+            } else if let Some(v) = word.strip_prefix("versionCode=") {
+                code.get_or_insert(v.to_string());
+            }
+        }
+    }
+
+    Some((name, code))
+}
+
+fn bundle_version(listing: &str, app: &str) -> Option<(Option<String>, Option<String>)> {
+    let value = |line: &str, key: &str| {
+        let rest = line.trim().strip_prefix(key)?.trim_start().strip_prefix('=')?;
+
+        Some(rest.trim().trim_end_matches(';').trim_matches('"').to_string())
+    };
+
+    listing.split("};").find_map(|block| {
+        let found = block.lines().any(|l| value(l, "CFBundleIdentifier").as_deref() == Some(app));
+
+        found.then(|| {
+            let (mut name, mut code) = (None, None);
+
+            for line in block.lines() {
+                name = name.or_else(|| value(line, "CFBundleShortVersionString"));
+                code = code.or_else(|| value(line, "CFBundleVersion"));
+            }
+
+            (name, code)
+        })
+    })
+}
+
 #[derive(Debug, Default, PartialEq)]
 struct Posted {
     pkg: String,
@@ -626,6 +713,50 @@ async fn attached(server: &Server, device: &Device) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_package_version_is_read_off_its_own_record() {
+        const DUMP: &str = "Package Changes:\n  User 0:\n    seq=17, package=app.cuentacero.staging\n\nPackages:\n  Package [app.cuentacero.staging] (b251cb0):\n    userId=10014\n    pkg=Package{3e2b39c app.cuentacero.staging}\n    codePath=/data/app/app.cuentacero.staging-bFLZENlhA-eGxkR4Qe4AVA==\n    resourcePath=/data/app/app.cuentacero.staging-bFLZENlhA-eGxkR4Qe4AVA==\n    legacyNativeLibraryDir=/data/app/app.cuentacero.staging-bFLZENlhA-eGxkR4Qe4AVA==/lib\n    primaryCpuAbi=arm64-v8a\n    secondaryCpuAbi=null\n    versionCode=230 minSdk=24 targetSdk=36\n    versionName=2026.6.21\n    splits=[base]\n    timeStamp=2026-11-26 12:17:13\n\nHidden system packages:\n  Package [app.cuentacero.staging] (1):\n    versionCode=1 minSdk=24 targetSdk=36\n    versionName=0.0.1\n";
+
+        assert_eq!(
+            package_version(DUMP, "app.cuentacero.staging"),
+            Some((Some("2026.6.21".into()), Some("230".into())))
+        );
+        assert_eq!(package_version(DUMP, "app.cuentacero"), None);
+        assert_eq!(package_version("Compiler stats:\n  Unable to find package: no.such.app\n", "no.such.app"), None);
+    }
+
+    #[test]
+    fn a_bundle_version_is_read_off_its_own_entry() {
+        const LISTING: &str = r#"{
+    "com.apple.Bridge" =     {
+        ApplicationType = System;
+        CFBundleIdentifier = "com.apple.Bridge";
+        CFBundleShortVersionString = "1.0";
+        CFBundleVersion = 1;
+    };
+    "app.cuentacero.staging" =     {
+        ApplicationType = User;
+        Bundle = "file:///Users/dev/Library/Developer/CoreSimulator/Devices/AAAA/data/Containers/Bundle/Application/BBBB/CuentaCero.app/";
+        CFBundleDisplayName = "Cuenta Cero";
+        CFBundleExecutable = CuentaCero;
+        CFBundleIdentifier = "app.cuentacero.staging";
+        CFBundleName = CuentaCero;
+        CFBundleShortVersionString = "2026.6.21";
+        CFBundleVersion = 230;
+        GroupContainers =         {
+        };
+        Path = "/Users/dev/CuentaCero.app";
+    };
+}"#;
+
+        assert_eq!(
+            bundle_version(LISTING, "app.cuentacero.staging"),
+            Some((Some("2026.6.21".into()), Some("230".into())))
+        );
+        assert_eq!(bundle_version(LISTING, "com.apple.Bridge"), Some((Some("1.0".into()), Some("1".into()))));
+        assert_eq!(bundle_version(LISTING, "app.cuentacero"), None);
+    }
 
     #[test]
     fn a_push_destination_survives_both_shells() {

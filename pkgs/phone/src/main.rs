@@ -820,15 +820,15 @@ async fn net(
     Ok(())
 }
 
-fn skips_hand_hold(action: &AppAction) -> bool {
-    matches!(action, AppAction::Install { .. } | AppAction::Info { .. })
+async fn app_view(reg: &mut Registry, want: Option<&str>, action: &AppAction) -> Result<View> {
+    match action {
+        AppAction::Install { .. } | AppAction::Info { .. } | AppAction::Version { .. } => reaching_unlocked(reg, want).await,
+        _ => driving(reg, want, true).await,
+    }
 }
 
 async fn apps_cmd(reg: &mut Registry, want: Option<String>, action: AppAction) -> Result<()> {
-    let view = match skips_hand_hold(&action) {
-        true => reaching_unlocked(reg, want.as_deref()).await?,
-        false => driving(reg, want.as_deref(), true).await?,
-    };
+    let view = app_view(reg, want.as_deref(), &action).await?;
     let (server, device) = (&view.server, &view.device);
 
     let said = match action {
@@ -855,6 +855,11 @@ async fn apps_cmd(reg: &mut Registry, want: Option<String>, action: AppAction) -
         }
         AppAction::Info { app } => {
             print!("{}", apps::info(server, device, &app).await?);
+
+            return Ok(());
+        }
+        AppAction::Version { app } => {
+            println!("{}", apps::version(server, device, &app).await?);
 
             return Ok(());
         }
