@@ -76,6 +76,8 @@ in {
       text = ''
         #!${pkgs.runtimeShell}
 
+        [ "$USER" = chi-builder ] && exit 0
+
         client_ip="''${SSH_CONNECTION%% *}"
         state_dir="''${XDG_RUNTIME_DIR:-/tmp}/sshrc-ntfy"
         stamp="$state_dir/$client_ip"

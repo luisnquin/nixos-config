@@ -6,6 +6,7 @@
     ./keyring.nix
     ./groups.nix
     ./user.nix
+    ./chi-builder.nix
     ./sudo.nix
     ./ssh.nix
     ./tripwire.nix
