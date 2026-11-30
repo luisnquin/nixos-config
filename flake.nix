@@ -120,7 +120,6 @@
       url = "github:wamserma/flake-programs-sqlite";
       inputs = {
         nixpkgs.follows = "nixpkgs";
-        utils.follows = "flake-utils";
       };
     };
     upgrade = {
