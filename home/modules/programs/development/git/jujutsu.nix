@@ -1,5 +1,6 @@
 {
   config,
+  lib,
   pkgs,
   ...
 }: {
@@ -14,7 +15,9 @@
 
       signing = {
         behavior = "drop";
-        backend = "gpg";
+        backend = "ssh";
+        key = lib.removePrefix "key::" config.programs.git.signing.key;
+        backends.ssh.allowed-signers = "${config.xdg.configHome}/git/allowed_signers";
       };
       revsets.git-sign-on-push = "~signed() & mine()";
     };

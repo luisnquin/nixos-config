@@ -1,4 +1,6 @@
 {
+  inputs,
+  host,
   lib,
   pkgs,
   user,
@@ -19,6 +21,10 @@
       user = {
         name = user.fullName;
         email = user.gitEmail;
+      };
+      signing = {
+        format = "ssh";
+        key = inputs.identity.lib.ssh.publicKeys.${host.name};
       };
     };
     lazygit.enable = true;
