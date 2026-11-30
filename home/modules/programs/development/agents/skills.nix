@@ -116,8 +116,8 @@ in {
           src = pkgs.fetchFromGitHub {
             owner = "leonxlnx";
             repo = "taste-skill";
-            rev = "f6b76575f949707b4e3c37cd86cb44b0b98643e8";
-            hash = "sha256-7w2pcrS5g3ACXiAoJL3oe+hiVy+aDmUnx3PxeRZ9rVg=";
+            rev = "952435f63acece7d2fcb4b4d3c1786c1c43603e0";
+            hash = "sha256-22LVY5lODS5L+Oj69bf9zENZNwoBjA05SmM054F+O4Y=";
           };
         } {
           plugins = ["taste-skill"];
