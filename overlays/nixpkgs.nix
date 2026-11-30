@@ -37,15 +37,6 @@
     }
   )
   (_final: prev: {
-    bat = prev.bat.overrideAttrs (old: {
-      patches =
-        (old.patches or [])
-        ++ [
-          ./patches/bat/idempotent-cache-build.patch
-        ];
-    });
-  })
-  (_final: prev: {
     lsyncd = prev.lsyncd.overrideAttrs (old: {
       patches =
         (old.patches or [])
