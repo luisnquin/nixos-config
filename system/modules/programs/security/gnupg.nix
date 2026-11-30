@@ -8,8 +8,10 @@
     enableSSHSupport = true;
 
     settings = {
-      default-cache-ttl = 60 * 30;
-      max-cache-ttl = 60 * 40;
+      default-cache-ttl = 60 * 60 * 24;
+      max-cache-ttl = 60 * 60 * 24;
+      default-cache-ttl-ssh = 60 * 60 * 24;
+      max-cache-ttl-ssh = 60 * 60 * 24;
     };
   };
 
