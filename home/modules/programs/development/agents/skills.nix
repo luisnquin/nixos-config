@@ -48,7 +48,7 @@ in {
           plugins = ["phone-skill"];
         })
       (mkSkill {src = ./skills;} {
-        plugins = ["nix-patch" "nix-triage" "squad" "dev-flow"];
+        plugins = ["nix-patch" "nix-triage" "squad" "dev-flow" "flake-upgrade"];
       })
       (vercel-labs.skills {
         plugins = [
