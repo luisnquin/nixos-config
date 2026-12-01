@@ -17,7 +17,7 @@
   };
   act = verb: args: label: show: ''
     (button :class "phone-act ${verb}" :visible {${show}}
-      :onclick "${lib.getExe grant} ''${d.name} ${args}" (label :text "${label}"))'';
+      :onclick "${lib.getExe grant} \"''${d.name}\" ${args}" (label :text "${label}"))'';
 in {
   yuck = ''
     (defpoll phone_grants :interval "5s"
