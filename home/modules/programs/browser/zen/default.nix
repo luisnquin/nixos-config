@@ -93,7 +93,7 @@
         ];
       };
 
-      spaceRouting.defaultExternalRoute = spaces."Rendezvous".id;
+      spaceRouting.defaultExternalRoute = "little-window";
 
       pinsForce = true;
       pinsForceAction = "demote";
