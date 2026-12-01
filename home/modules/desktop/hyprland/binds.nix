@@ -33,7 +33,7 @@
 
   hyprPrintScreen = let
     inherit (pkgs.lib) getExe;
-    askTargetCmd = "${getExe pkgs.hyprshot} -m output --clipboard-only";
+    askTargetCmd = "${getExe pkgs.hyprshot} -m output -m \"$(${hyprctlCmd} -j monitors | ${getExe pkgs.jq} -r '.[] | select(.focused).name')\" --clipboard-only";
     allTargetsCmd = "${grimblastCmd} --notify copy screen";
     evalCmd = "${hyprctlCmd} monitors all -j | ${getExe pkgs.jq} \". | length\"";
   in
