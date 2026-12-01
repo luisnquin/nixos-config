@@ -2,7 +2,6 @@
   imports = [
     ./options.nix
     ./android.nix
-    ./avds.nix
   ];
 
   programs.phone = {
