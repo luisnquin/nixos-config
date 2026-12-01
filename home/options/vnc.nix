@@ -8,20 +8,16 @@ with lib; let
   cfg = config.programs.vnc;
 
   mkConfigFile = name: entry: {
-    name = "vnc/${name}.vnc";
+    name = "vnc/${name}.tigervnc";
     value.text = ''
-      host=${entry.host}
-      port=${toString entry.port}
-
-      UseLocalCursor=0
+      TigerVNC Configuration file Version 1.0
+      ServerName=${entry.host}::${toString entry.port}
       PreferredEncoding=${entry.encoding}
       FullScreen=${
         if entry.fullScreen
         then "1"
         else "0"
       }
-      Scaling=${entry.scaling}
-      Quality=${entry.quality}
     '';
   };
 in {
@@ -45,7 +41,7 @@ in {
 
           encoding = mkOption {
             type = types.str;
-            default = "hextile";
+            default = "Tight";
             description = "Preferred encoding.";
           };
 
@@ -53,18 +49,6 @@ in {
             type = types.bool;
             default = false;
             description = "Start in full screen mode.";
-          };
-
-          scaling = mkOption {
-            type = types.str;
-            default = "FitAuto";
-            description = "Window scaling mode.";
-          };
-
-          quality = mkOption {
-            type = types.str;
-            default = "High";
-            description = "Image quality of the connection.";
           };
         };
       }));
@@ -79,7 +63,7 @@ in {
       mapAttrs (name: _entry: {
         name = "${name} (VNC)";
         genericName = "VNC Client";
-        exec = "${pkgs.realvnc-vnc-viewer}/bin/vncviewer -config ${config.xdg.configHome}/vnc/${name}.vnc";
+        exec = "${getExe' pkgs.tigervnc "vncviewer"} ${config.xdg.configHome}/vnc/${name}.tigervnc";
         icon = "network-server";
         terminal = false;
         categories = ["Network" "RemoteAccess"];
@@ -87,6 +71,6 @@ in {
       })
       cfg.entries;
 
-    home.packages = [pkgs.realvnc-vnc-viewer];
+    home.packages = [pkgs.tigervnc];
   };
 }
