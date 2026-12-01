@@ -350,6 +350,29 @@
         "type": "github"
       }
     },
+    "helium": {
+      "inputs": {
+        "home-manager": [
+          "home-manager"
+        ],
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1796096231,
+        "narHash": "sha256-DugZX9sBWXWnAr7bl6d3rsEsIj+VTvbzF2EWD+u7DKE=",
+        "owner": "0xc000022070",
+        "repo": "helium-browser-flake",
+        "rev": "b8aada2d8088f2d317e52c67019ee44cef144354",
+        "type": "github"
+      },
+      "original": {
+        "owner": "0xc000022070",
+        "repo": "helium-browser-flake",
+        "type": "github"
+      }
+    },
     "home-manager": {
       "inputs": {
         "nixpkgs": [
@@ -1120,6 +1143,7 @@
         "flake-programs-sqlite": "flake-programs-sqlite",
         "flake-utils": "flake-utils",
         "ghostty": "ghostty",
+        "helium": "helium",
         "home-manager": "home-manager",
         "hyprdysmorphic": "hyprdysmorphic",
         "identity": "identity",

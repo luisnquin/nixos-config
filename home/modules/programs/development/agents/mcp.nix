@@ -1,5 +1,4 @@
 {
-  config,
   pkgs,
   lib,
   inputs,
@@ -51,7 +50,7 @@ in {
         package = pkgs.chrome-devtools-mcp;
         args = [
           "--executablePath"
-          (lib.getExe config.programs.chromium.package)
+          (lib.getExe pkgs.helium)
           "--headless"
           "--isolated"
         ];

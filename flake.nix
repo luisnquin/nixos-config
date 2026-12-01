@@ -72,6 +72,13 @@
         nixpkgs.follows = "nixpkgs";
       };
     };
+    helium = {
+      url = "github:0xc000022070/helium-browser-flake";
+      inputs = {
+        nixpkgs.follows = "nixpkgs";
+        home-manager.follows = "home-manager";
+      };
+    };
     ghostty = {
       url = "github:ghostty-org/ghostty/tip";
       inputs = {

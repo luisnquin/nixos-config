@@ -32,4 +32,5 @@ with inputs; [
   hyprdysmorphic.overlays.default
   nixpkgs-extra.overlays.default
   agentic-flake.overlays.default
+  helium.overlays.default
 ]

@@ -2,7 +2,7 @@
   imports = [
     ./options.nix
     ./browsers.nix
-    ./chromium.nix
+    ./helium.nix
     ./librewolf.nix
     ./zen
   ];
