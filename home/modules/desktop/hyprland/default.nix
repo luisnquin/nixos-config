@@ -6,6 +6,7 @@ args @ {
   ...
 }: let
   inherit (lib.generators) mkLuaInline;
+  toLua = lib.generators.toLua {};
 
   tmuxDropSession = pkgs.writeShellScript "tmux-drop-session" ''
     export TMUX_TMPDIR="$XDG_RUNTIME_DIR"
@@ -19,9 +20,6 @@ args @ {
     command = "${lib.getExe config.programs.ghostty.package} --class=ghostty.tmux -e ${tmuxDropSession}";
   };
 
-  # config.reloaded also fires on the first parse, before the display exists; try-restart is a no-op then.
-  waybarReload = ''hl.exec_cmd("systemctl --user try-restart waybar.service")'';
-
   allowExe = exe: type: {_args = [(lib.escapeRegex exe) type "allow"];};
   allowPathRegex = regex: type: {_args = [regex type "allow"];};
 
@@ -31,7 +29,7 @@ args @ {
   # hotplugged screen has to be handed `ext` explicitly.
   extWorkspace = ''
     local function claim_ext(m, hotplug)
-      if m.name == ${lib.generators.toLua {} primary} then
+      if m.name == ${toLua primary} then
         return
       end
 
@@ -86,7 +84,7 @@ args @ {
       end
       on_ac = online
 
-      local monitor = ${lib.generators.toLua {} primaryMonitor}
+      local monitor = ${toLua primaryMonitor}
       if not online then
         monitor.mode = "1920x1080@60"
       end
@@ -99,18 +97,16 @@ args @ {
 
   pinentryClass = "ghostty.pinentry-gate";
 
-  onPinentry = event: body: {
-    _args = [
-      event
-      (mkLuaInline ''
-        function(w)
-          if w.class == ${lib.generators.toLua {} pinentryClass} then
-            ${body}
-          end
+  on = event: fn: {_args = [event (mkLuaInline fn)];};
+
+  onPinentry = event: body:
+    on event ''
+      function(w)
+        if w.class == ${toLua pinentryClass} then
+          ${body}
         end
-      '')
-    ];
-  };
+      end
+    '';
 in {
   home.sessionVariables = {
     GRIMBLAST_HIDE_CURSOR = 0;
@@ -132,7 +128,6 @@ in {
 
   xdg.portal = {
     enable = lib.mkForce true;
-    # xdgOpenUsePortal = true;
     extraPortals = with pkgs; [
       xdg-desktop-portal-hyprland
       xdg-desktop-portal-gtk
@@ -209,10 +204,6 @@ in {
           numlock_by_default = true;
           sensitivity = 0.2;
           kb_layout = "latam";
-          kb_variant = "";
-          kb_model = "";
-          kb_options = "";
-          kb_rules = "";
           follow_mouse = 1;
           touchpad = {
             natural_scroll = false;
@@ -409,26 +400,9 @@ in {
       ];
 
       on = [
-        {
-          _args = [
-            "hyprland.start"
-            (mkLuaInline ''
-              function()
-                ${tmuxDrop.startupBody}
-              end
-            '')
-          ];
-        }
-        {
-          _args = [
-            "config.reloaded"
-            (mkLuaInline ''
-              function()
-                ${waybarReload}
-              end
-            '')
-          ];
-        }
+        (on "hyprland.start" "function() ${tmuxDrop.startupBody} end")
+        # Also fires on the first parse, before the display exists; try-restart is a no-op then.
+        (on "config.reloaded" ''function() hl.exec_cmd("systemctl --user try-restart waybar.service") end'')
         (onPinentry "window.open" ''hl.dispatch(hl.dsp.submap("pinentry"))'')
         (onPinentry "window.close" ''hl.dispatch(hl.dsp.submap("reset"))'')
       ];
