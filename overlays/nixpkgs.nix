@@ -137,6 +137,7 @@
           ./patches/lazygit/shift-delete-in-text-inputs.patch
           ./patches/lazygit/submodules-dashboard.patch
           ./patches/lazygit/show-worktree-path.patch
+          ./patches/lazygit/dir-diff-commits-with-external-diff.patch
         ];
     });
   })
