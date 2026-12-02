@@ -1130,7 +1130,7 @@ async fn drain(mut rx: UnboundedReceiver<Step>) {
 /// — and finding them costs a survey of every enabled ssh host.
 struct Session {
     view: View,
-    target: a11y::Target,
+    target: Option<a11y::Target>,
     focus: Option<(i32, i32)>,
     before: RefCell<Option<Vec<u8>>>,
     read: RefCell<Option<a11y::Screen>>,
@@ -1139,6 +1139,15 @@ struct Session {
 }
 
 impl Session {
+    fn target(&self) -> Result<&a11y::Target> {
+        self.target.as_ref().ok_or_else(|| {
+            anyhow::anyhow!(
+                "{} is a physical iPhone: `shot` works, reading or pressing its screen does not",
+                self.view.device.label
+            )
+        })
+    }
+
     fn say(&self, line: Result<String>) -> Result<()> {
         *self.said.borrow_mut() = Some(line?);
 
@@ -1152,7 +1161,10 @@ impl Session {
         hold: Hold,
     ) -> Result<Self> {
         let view = reaching(reg, want, true, hold).await?;
-        let target = target_of(&view, focus).await?;
+        let target = match view.device.platform {
+            Platform::Ios => None,
+            _ => Some(target_of(&view, focus).await?),
+        };
 
         Ok(Session {
             view,
@@ -1193,7 +1205,7 @@ impl Session {
 }
 
 /// A screen verb against an already-resolved device.
-async fn step(s: &Session, command: Command) -> Result<()> {
+async fn verb(s: &Session, command: Command) -> Result<()> {
     match command {
         Command::Shot {
             target,
@@ -1249,9 +1261,15 @@ async fn step(s: &Session, command: Command) -> Result<()> {
             Ok(())
         }
 
+        Command::Do { steps } => sequence(s, &steps).await,
+        command => step(s, s.target()?, command).await,
+    }
+}
+
+async fn step(s: &Session, t: &a11y::Target, command: Command) -> Result<()> {
+    match command {
         Command::Size { target, json } => {
             let _ = target;
-            let t = &s.target;
             let size = a11y::size(t).await?;
 
             if json {
@@ -1288,7 +1306,7 @@ async fn step(s: &Session, command: Command) -> Result<()> {
         Command::Snapshot { target, json } => {
             // uiautomator has no display flag; it reads whichever one holds focus
             let _ = target;
-            let screen = a11y::dump(&s.target).await?;
+            let screen = a11y::dump(t).await?;
 
             s.remember(&screen.nodes);
             *s.read.borrow_mut() = Some(screen.clone());
@@ -1312,7 +1330,6 @@ async fn step(s: &Session, command: Command) -> Result<()> {
         }
 
         Command::Press { what, hold, force } => {
-            let t = &s.target;
             let ((x, y), name) = at(s, &what, force).await?;
 
             // a device tells a press from a tap by how long the touch lasts, not
@@ -1321,7 +1338,7 @@ async fn step(s: &Session, command: Command) -> Result<()> {
             s.say(Ok(format!("held {} for {}ms", aim((x, y), name), hold.as_millis())))
         }
 
-        Command::Swipe { edge: Some(edge), amount, duration, .. } => scroll::edge(&s.target, edge, amount, duration).await,
+        Command::Swipe { edge: Some(edge), amount, duration, .. } => scroll::edge(t, edge, amount, duration).await,
         command @ Command::Swipe { until: Some(_), .. } => scroll::until(s, command).await,
         Command::Swipe {
             from: Some(from),
@@ -1366,7 +1383,6 @@ async fn step(s: &Session, command: Command) -> Result<()> {
                 bail!("@index numbers one dump and `wait` takes many; name the element");
             }
 
-            let t = &s.target;
 
             let prior = s.read.take();
 
@@ -1381,7 +1397,6 @@ async fn step(s: &Session, command: Command) -> Result<()> {
         }
 
         Command::Type { text } => {
-            let t = &s.target;
 
             calls::typed(&text);
 
@@ -1399,9 +1414,8 @@ async fn step(s: &Session, command: Command) -> Result<()> {
         }
 
         Command::Key { name } => {
-            s.say(a11y::key(&s.target, &name).await)
+            s.say(a11y::key(t, &name).await)
         }
-        Command::Do { steps } => sequence(s, &steps).await,
 
         // `on_screen` is what routed this here, so nothing else can arrive
         _ => unreachable!("not a screen verb"),
@@ -1509,7 +1523,7 @@ async fn answered(s: &Session, command: Command, last: bool) -> Result<()> {
     let after = after_step(&command, last);
 
     if after == After::Nothing {
-        return step(s, command).await;
+        return verb(s, command).await;
     }
 
     s.read.take();
@@ -1520,7 +1534,10 @@ async fn answered(s: &Session, command: Command, last: bool) -> Result<()> {
         async {
             match first {
                 true => None,
-                false => Some(a11y::dump(&s.target).await),
+                false => Some(match s.target() {
+                    Ok(t) => a11y::dump(t).await,
+                    Err(e) => Err(e),
+                }),
             }
         },
         async {
@@ -1539,7 +1556,7 @@ async fn answered(s: &Session, command: Command, last: bool) -> Result<()> {
     };
 
     s.read.replace(early.clone());
-    step(s, command).await?;
+    verb(s, command).await?;
 
     let stepped = s.read.take();
     let Some(before) = early.or(stepped) else {
@@ -1547,7 +1564,7 @@ async fn answered(s: &Session, command: Command, last: bool) -> Result<()> {
         return Ok(());
     };
 
-    let change = answer::after(&s.target, &before).await;
+    let change = answer::after(s.target()?, &before).await;
 
     tell(s, change.as_ref().ok());
 
@@ -1611,8 +1628,8 @@ async fn unmoved(s: &Session, before: Option<Vec<u8>>, screen: &a11y::Screen) ->
     };
 
     let scale = match (&drawn, &s.target) {
-        (Some(answer::Drawn::At(_)), a11y::Target::Simulator(_)) => {
-            a11y::size(&s.target).await.ok().map(|z| z.scale)
+        (Some(answer::Drawn::At(_)), Some(t @ a11y::Target::Simulator(_))) => {
+            a11y::size(t).await.ok().map(|z| z.scale)
         }
         _ => Some(1.0),
     };
@@ -1872,7 +1889,7 @@ async fn ends(
             .parse()
             .map_err(|e| anyhow::anyhow!("{e}; a swipe from a point needs somewhere to go"))?;
 
-        return Ok(a11y::along(a11y::size(&s.target).await?, direction, amount));
+        return Ok(a11y::along(a11y::size(s.target()?).await?, direction, amount));
     };
 
     if amount != DEFAULT_AMOUNT {
@@ -1891,7 +1908,7 @@ async fn find(s: &Session, what: &str) -> Result<(a11y::Screen, a11y::Node)> {
     let mut seen = None;
 
     loop {
-        let screen = a11y::dump(&s.target).await?;
+        let screen = a11y::dump(s.target()?).await?;
         *s.read.borrow_mut() = Some(screen.clone());
         let late = began.elapsed() >= APPEAR_GRACE;
 
@@ -1973,7 +1990,7 @@ struct Aimed {
 }
 
 async fn aimed(s: &Session, what: &str, force: bool) -> Result<Aimed> {
-    let size = a11y::size(&s.target).await?;
+    let size = a11y::size(s.target()?).await?;
 
     let (centre, within, name) = match cli::parse_point(what) {
         Ok(point) => (point, None, None),
@@ -2007,7 +2024,7 @@ async fn aimed(s: &Session, what: &str, force: bool) -> Result<Aimed> {
 async fn pinch(s: &Session, what: &str, factor: f64, duration: Duration, angle: f64, force: bool) -> Result<String> {
     let on = aimed(s, what, force).await?;
     let fingers = a11y::fingers(on.centre, on.within, on.size, factor, angle)?;
-    a11y::gesture(&s.target, &fingers, duration).await?;
+    a11y::gesture(s.target()?, &fingers, duration).await?;
 
     let (from, to) = fingers.gap();
     let way = if factor > 1.0 { "out" } else { "in" };
@@ -2022,7 +2039,7 @@ async fn pinch(s: &Session, what: &str, factor: f64, duration: Duration, angle: 
 async fn rotate(s: &Session, what: &str, degrees: f64, duration: Duration, force: bool) -> Result<String> {
     let on = aimed(s, what, force).await?;
     let fingers = a11y::twist(on.centre, on.within, on.size, degrees)?;
-    a11y::gesture(&s.target, &fingers, duration).await?;
+    a11y::gesture(s.target()?, &fingers, duration).await?;
 
     let way = if degrees > 0.0 { "clockwise" } else { "anticlockwise" };
 
@@ -2043,7 +2060,7 @@ fn counted(fingers: usize) -> String {
 }
 
 async fn tap(s: &Session, what: &str, double: bool, fingers: usize, force: bool) -> Result<String> {
-    let t = &s.target;
+    let t = s.target()?;
     let ((x, y), name) = at(s, what, force).await?;
     let hit = match &name {
         Some(_) => String::new(),
@@ -2083,7 +2100,7 @@ async fn swipe(
     hold: Option<Duration>,
     fingers: usize,
 ) -> Result<String> {
-    let t = &s.target;
+    let t = s.target()?;
 
     match (hold, fingers) {
         (Some(_), 2..) => bail!("--hold drags one finger; drop --hold or --fingers"),
@@ -2123,7 +2140,7 @@ async fn fill(
         return Ok(said);
     }
 
-    Ok(match a11y::close_keyboard(&s.target).await {
+    Ok(match a11y::close_keyboard(s.target()?).await {
         Ok(true) => format!("{said}, and closed the keyboard"),
         Ok(false) => said,
         Err(e) => format!("{said}, but the keyboard did not close: {e:#}"),
@@ -2140,7 +2157,7 @@ async fn filled(
     text: &str,
     force: bool,
 ) -> Result<(String, Option<a11y::Keyboard>)> {
-    let t = &s.target;
+    let t = s.target()?;
 
     if !matches!(t, a11y::Target::Adb(_)) {
         return filled_on_simulator(s, what, text, force).await;
@@ -2190,7 +2207,7 @@ async fn filled_on_simulator(
     text: &str,
     force: bool,
 ) -> Result<(String, Option<a11y::Keyboard>)> {
-    let t = &s.target;
+    let t = s.target()?;
 
     if text.is_empty() {
         bail!("a simulator has no way to clear a field, so fill cannot empty one there");
@@ -2370,8 +2387,9 @@ fn aim(point: (i32, i32), name: Option<Named>) -> String {
 async fn legend(s: &Session, shot: &actions::Shot) -> String {
     let per_unit = match (shot.grid, &s.target) {
         (Some(per_unit), _) => Some(per_unit),
-        (None, a11y::Target::Adb(_)) => Some(1.0),
-        (None, a11y::Target::Simulator(_)) => a11y::size(&s.target).await.ok().map(|z| z.scale),
+        (None, Some(a11y::Target::Adb(_))) => Some(1.0),
+        (None, Some(t @ a11y::Target::Simulator(_))) => a11y::size(t).await.ok().map(|z| z.scale),
+        (None, None) => None,
     };
 
     per_unit.map(|u| shot.legend(u)).unwrap_or_default()
@@ -2379,7 +2397,7 @@ async fn legend(s: &Session, shot: &actions::Shot) -> String {
 
 async fn grid_scale(s: &Session, grid: bool) -> Result<Option<f64>> {
     Ok(match grid {
-        true => Some(a11y::size(&s.target).await?.scale),
+        true => Some(a11y::size(s.target()?).await?.scale),
         false => None,
     })
 }
@@ -2405,7 +2423,7 @@ async fn crop_bounds(
     expand: Option<u8>,
     pad: i32,
 ) -> Result<a11y::Bounds> {
-    let t = &s.target;
+    let t = s.target()?;
     let size = a11y::size(t).await?;
     let panel = (size.width as i32, size.height as i32);
 

@@ -226,7 +226,7 @@ fn stopped(before: &[Node], after: &[Node]) -> bool {
 }
 
 async fn seek(s: &Session, what: &str, line: Line, over: Duration, max: usize) -> Result<(Screen, usize)> {
-    let t = &s.target;
+    let t = s.target()?;
     let mut screen = a11y::dump(t).await?;
 
     for swipes in 0..max {
@@ -260,7 +260,7 @@ async fn seek(s: &Session, what: &str, line: Line, over: Duration, max: usize) -
 }
 
 async fn settle(s: &Session, mut screen: Screen, what: &str, line: Line) -> Result<(Screen, usize, bool)> {
-    let t = &s.target;
+    let t = s.target()?;
     let axis = Axis::of(line);
     let cross = match axis {
         Axis::X => line.0 .1,
