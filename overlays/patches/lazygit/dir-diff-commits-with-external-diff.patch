@@ -1,5 +1,5 @@
 diff --git a/pkg/commands/git_commands/commit.go b/pkg/commands/git_commands/commit.go
-index e46fecd..ee62610 100644
+index e46fecd..8aac9bc 100644
 --- a/pkg/commands/git_commands/commit.go
 +++ b/pkg/commands/git_commands/commit.go
 @@ -6,6 +6,7 @@ import (
@@ -48,7 +48,7 @@ index e46fecd..ee62610 100644
 +		git(NewGitCmd("rev-parse").Arg("-q", "--verify", hash+"^")),
 +		git(NewGitCmd("hash-object").Arg("-t", "tree", "/dev/null")))
 +	diff := NewGitCmd("difftool").
-+		Config(`difftool.lazygit.cmd=$GIT_EXTERNAL_DIFF "$LOCAL" "$REMOTE"`).
++		Config(`difftool.lazygit.cmd=eval "$GIT_EXTERNAL_DIFF"' "$LOCAL" "$REMOTE"'`).
 +		Arg("--dir-diff", "--no-prompt", "--tool=lazygit").
 +		Arg(fmt.Sprintf("--find-renames=%d%%", self.UserConfig().Git.RenameSimilarityThreshold))
 +
@@ -76,7 +76,7 @@ index e46fecd..ee62610 100644
  
  func (self *CommitCommands) ShowFileContentCmdObj(hash string, filePath string) *oscommands.CmdObj {
 diff --git a/pkg/commands/git_commands/commit_test.go b/pkg/commands/git_commands/commit_test.go
-index fe3b227..d33ca44 100644
+index fe3b227..5767a4a 100644
 --- a/pkg/commands/git_commands/commit_test.go
 +++ b/pkg/commands/git_commands/commit_test.go
 @@ -1,6 +1,10 @@
@@ -145,10 +145,10 @@ index fe3b227..d33ca44 100644
 +
 +	calls := filepath.Join(repo, ".git", "calls")
 +	externalDiff := filepath.Join(t.TempDir(), "extdiff")
-+	must(os.WriteFile(externalDiff, []byte("#!/bin/sh\n[ -d \"$1\" ] && [ -d \"$2\" ] && echo \"$#\" >> "+calls+"\n"), 0o755))
++	must(os.WriteFile(externalDiff, []byte("#!/bin/sh\n[ \"$1\" = --flag ] && [ -d \"$2\" ] && [ -d \"$3\" ] && echo \"$#\" >> "+calls+"\n"), 0o755))
 +
 +	userConfig := config.GetDefaultConfig()
-+	userConfig.Git.DiffRenderers = []config.DiffRendererConfig{{Type: "extDiff", Command: config.DiffRendererCommandType(externalDiff)}}
++	userConfig.Git.DiffRenderers = []config.DiffRendererConfig{{Type: "extDiff", Command: config.DiffRendererCommandType(externalDiff + " --flag")}}
 +	instance := buildCommitCommands(commonDeps{userConfig: userConfig, appState: &config.AppState{}, repoPaths: &RepoPaths{worktreePath: repo}})
 +
 +	show := func(hash string, env ...string) string {
@@ -166,11 +166,11 @@ index fe3b227..d33ca44 100644
 +
 +	for _, hash := range []string{root, second} {
 +		must(os.RemoveAll(calls))
-+		out := show(hash, "GIT_EXTERNAL_DIFF="+externalDiff)
++		out := show(hash, "GIT_EXTERNAL_DIFF="+externalDiff+" --flag")
 +		assert.Contains(t, out, "3 files changed")
 +		got, err := os.ReadFile(calls)
 +		must(err)
-+		assert.Equal(t, "2\n", string(got))
++		assert.Equal(t, "3\n", string(got))
 +	}
 +
 +	assert.Contains(t, show(second), "diff --git a/a.txt b/a.txt")
