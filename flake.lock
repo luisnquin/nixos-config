@@ -311,11 +311,11 @@
         "zon2nix": "zon2nix"
       },
       "locked": {
-        "lastModified": 1794004086,
-        "narHash": "sha256-XHatB+PU7Os1/inapleBdUThGCAGhRnqT0o0EWpNa3s=",
+        "lastModified": 1796356865,
+        "narHash": "sha256-n/esg+7iWdifMwWe89ElEsWFGrVja1FOGN9IbufDwCY=",
         "owner": "ghostty-org",
         "repo": "ghostty",
-        "rev": "0fa3d577a5614150ff8e2c152de5fb9d5c6d2dec",
+        "rev": "09156609ea3c45b5c574c7d98f4806022e4f7cb7",
         "type": "github"
       },
       "original": {
@@ -1433,11 +1433,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1790988737,
-        "narHash": "sha256-b55etI4Uxu+WHhYZXym3HPIz63ipO9lqwJLAphjqtTc=",
+        "lastModified": 1794399419,
+        "narHash": "sha256-KQWeEG3VbPvx7QKfRxL5zBfKBsnvqDOcL8eJFaSyU7M=",
         "owner": "mitchellh",
         "repo": "zig-overlay",
-        "rev": "dcffc7a25ed2cbbc7c1c3c448c312abf46ae6cb8",
+        "rev": "2a2e6c1d56de3dc40626c869df85388e7972b52a",
         "type": "github"
       },
       "original": {
