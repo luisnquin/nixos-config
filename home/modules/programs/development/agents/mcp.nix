@@ -51,7 +51,6 @@ in {
         args = [
           "--executablePath"
           (lib.getExe pkgs.helium)
-          "--headless"
           "--isolated"
         ];
         reapWhenIdle = true;
