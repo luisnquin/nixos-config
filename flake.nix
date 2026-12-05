@@ -106,7 +106,6 @@
         systems.follows = "systems";
         flake-parts.follows = "flake-parts";
         bun2nix.follows = "bun2nix";
-        treefmt-nix.follows = "bun2nix/treefmt-nix";
       };
     };
     nao = {
