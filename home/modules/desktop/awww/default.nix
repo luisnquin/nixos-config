@@ -68,6 +68,35 @@
   '';
 
   wallpaperArgs = lib.concatStringsSep " " (map lib.escapeShellArg wallpaperFiles);
+
+  confirmSwitch = pkgs.writeShellApplication {
+    name = "awww-confirm-switch";
+    runtimeInputs = [pkgs.coreutils pkgs.libnotify pkgs.glib];
+    text = ''
+      state="$XDG_RUNTIME_DIR/awww-switch-armed"
+      now=$(date +%s%N)
+      id="" since=0
+      read -r id since 2>/dev/null <"$state" || true
+      age=$((now - since))
+
+      if [[ $id == unlocked ]] && ((age < 10000000000)); then
+        echo "unlocked $now" >"$state"
+        exec ${lib.getExe switchWallpaper} ${wallpaperArgs}
+      fi
+
+      if [[ -n $id && $id != unlocked ]] && ((age < 3000000000)); then
+        gdbus call --session --dest org.freedesktop.Notifications \
+          --object-path /org/freedesktop/Notifications \
+          --method org.freedesktop.Notifications.CloseNotification "$id" >/dev/null || true
+        echo "unlocked $now" >"$state"
+        exec ${lib.getExe switchWallpaper} ${wallpaperArgs}
+      fi
+
+      id=$(notify-send -p -t 3000 -a awww "Switch wallpaper?" "Press SUPER+L again")
+      echo "$id $now" >"$state"
+    '';
+  };
+
   awwwImg = "${lib.getExe' cfg.package "awww"} img ${lib.escapeShellArg defaultWallpaper}";
 
   awwwRestore = pkgs.writeShellScript "awww-restore" ''
@@ -91,6 +120,6 @@ in {
       hl.exec_cmd("${awwwImg} -o " .. m.name)
     end)
 
-    hl.bind("SUPER + L", hl.dsp.exec_cmd("${lib.getExe switchWallpaper} ${wallpaperArgs}"))
+    hl.bind("SUPER + L", hl.dsp.exec_cmd("${lib.getExe confirmSwitch}"))
   '';
 }
