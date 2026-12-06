@@ -1,0 +1,73 @@
+---
+name: nix-hosts
+description: The user's Nix repos and hosts (nyx, chimera, rose), how each deploys and what breaks. Read with nix-layout, nix-rebuild or nix-upgrade.
+---
+
+# Nix hosts
+
+| Host | Repo | Layout | Deploy |
+|---|---|---|---|
+| nyx (local, NixOS, nvidia) | `~/.dotfiles` (`luisnquin/nixos-config`) | split config | system and home separately |
+| chimera (rpi5, aarch64) | rpi5-config | dendritic | remote NixOS, builds on the Pi |
+| rose (Mac) | darwin-config | dendritic | remote darwin, builds on rose |
+
+Other dendritic repos: jetson-config, mobile-config. Project flakes go in their own repo.
+
+## nyx
+
+- Not a template for other repos. `flake.toml` holds user and host metadata.
+- `pkgs/` and `overlays/` are flakes consumed by darwin-config as
+  `nixos-config-pkgs` and `nixos-config-overlays`. Never copy an overlay patch
+  into darwin-config.
+- `nyx update` runs both switches, for the user. Agents run them one at a time:
+  ```sh
+  nix flake archive .     # after an input bump; root has no key for private git+ssh inputs
+  printf '%s\n' "$SUDO_PASSWORD" | sudo -S -p '' nixos-rebuild switch --flake .#nyx > /tmp/sys.log 2>&1; echo "sys:$?"
+  home-manager switch --flake . > /tmp/hm.log 2>&1; echo "hm:$?"
+  ```
+- A watcher auto-commits `flake.lock` seconds after `nix flake update`.
+- Never change the HDMI mode live; it oopses nvidia-modeset. Config-only reloads.
+
+## chimera
+
+```sh
+printf '%s\n' "$CHIMERA_SUDO_PASSWORD" | nixos-rebuild switch --flake .#chimera \
+  --build-host chimera --target-host chimera --sudo --ask-sudo-password \
+  > /tmp/chimera.log 2>&1; echo "chimera:$?"
+```
+
+Never build its aarch64 closure on nyx.
+
+## rose
+
+- `ssh rose <cmd>` always exits 0 (Tailscale SSH): read an in-band status.
+- Builds from `~/.dotfiles` on rose, a mirror of darwin-config. lsyncd rarely runs:
+  ```sh
+  pgrep lsyncd || rsync -az --delete --no-owner --no-group \
+    --exclude='.claude/' --exclude='.direnv/' --exclude='orbit/' \
+    --exclude='result' --exclude='result-*' \
+    ~/Projects/github.com/luisnquin/darwin-config/ rose:.dotfiles/
+  ```
+- A nyx `pkgs/` change is invisible to rose until pushed and
+  `nix flake update nixos-config-pkgs`. To iterate without that:
+  ```sh
+  rsync -a --delete --exclude target --exclude result ~/.dotfiles/pkgs/ rose:build/nixos-pkgs/
+  ssh rose 'cd ~/build/nixos-pkgs && nix build --no-link --print-out-paths ".#<pkg>"; echo "b:$?"'
+  ```
+- Switch with `darwin-rebuild switch --flake .#rose`, detached. A changed
+  tailscaled plist drops rose off the network: the user switches at the console.
+- Low disk: `sudo roomy-gc`.
+
+## Upgrades
+
+- Darwin: bump `nixpkgs nix-darwin home-manager`, then `nixos-config-overlays
+  nixos-config-pkgs`. Upgrade nyx first.
+- Switch disruptions: NVIDIA driver (reboot), Hyprland monitor rules (reload
+  oops), pinentry (restart gpg-agent), tailscaled plist (rose drops off). The
+  clipboard watcher keeps its old binary until restarted.
+- Known breakages:
+  - patch no longer applies: codex, lazygit, tmux;
+  - removed options: `preservation` initrd, zen `enableGnomeExtensions`, avahi `settings.*`;
+  - override drift: waybar meson flags, codex OpenSSL, rusqlite under `cargoUseSystemLibs`;
+  - darwin: the qh3 pin for pymobiledevice3, the minisim swiftpm2nix and Swift SDK, `/bin/ps` denied in the sandbox;
+  - `stdenv.isLinux is deprecated` comes from inputs; ignore it.

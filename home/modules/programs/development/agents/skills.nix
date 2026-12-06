@@ -48,7 +48,7 @@ in {
           plugins = ["phone-skill"];
         })
       (mkSkill {src = ./skills;} {
-        plugins = ["nix-patch" "nix-triage" "squad" "dev-flow" "flake-upgrade"];
+        plugins = ["nix-hosts" "squad" "dev-flow"];
       })
       (vercel-labs.skills {
         plugins = [
@@ -97,8 +97,8 @@ in {
           src = pkgs.fetchFromGitHub {
             owner = "0xc000022070";
             repo = "skills";
-            rev = "3401144dd81e4598b0a2d598f90cc81139615c9b";
-            sha256 = "sha256-xeQuN7/xupKrW3baZFk6Y5owG70vylqe32amHQtwQ9M=";
+            rev = "372bd43f01a2ad6df9e7779dd7c26aade86be127";
+            sha256 = "sha256-mjn+MaqDnDM2S3GqFhaNMutRLBZdLUvjfqGzsL6CVIw=";
           };
         } {
           plugins = [
@@ -110,6 +110,12 @@ in {
             "counter-attack"
             "qa-fleet"
             "adversarial-tests"
+            "nix-layout"
+            "nix-patch"
+            "nix-rebuild"
+            "nix-triage"
+            "nix-upgrade"
+            "nix-infra"
           ];
         })
 
