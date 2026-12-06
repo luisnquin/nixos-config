@@ -10,6 +10,7 @@ pkgs: {
   linear-tui = pkgs.callPackage ./linear-tui {};
   pen-dev = pkgs.callPackage ./pen-dev {};
   inherit (pkgs.callPackages ./pi-packages {}) pi-diff-review pi-subagents;
+  playit = pkgs.callPackage ./playit {};
   px0 = pkgs.callPackage ./px0 {};
   vimix-gtk-themes = pkgs.callPackage ./vimix-gtk-themes {};
 }
