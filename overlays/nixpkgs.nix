@@ -269,4 +269,18 @@
         ];
     });
   })
+  (_final: prev: {
+    discord = prev.discord.override {
+      unwrappedDiscord = prev.discord.unwrappedDiscord.overrideAttrs (old: {
+        nativeBuildInputs = old.nativeBuildInputs ++ [prev.jq];
+        postInstall =
+          (old.postInstall or "")
+          + ''
+            info=$out/opt/Discord/resources/build_info.json
+            jq --arg root "$out/opt/Discord/modules" '. + {disableUpdater: true, localModulesRoot: $root}' $info > $info.tmp
+            mv $info.tmp $info
+          '';
+      });
+    };
+  })
 ]
