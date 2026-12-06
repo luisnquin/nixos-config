@@ -140,7 +140,7 @@ in
     (b "${mainMod} + SHIFT + XF86AudioRaiseVolume" (hyprstfu "-volume 5+"))
     (b "${mainMod} + K" tmuxDrop.toggle)
 
-    (b "${mainMod} + SHIFT + Print" (dspExec "${lib.getExe' pkgs.util-linux "flock"} -n \"$XDG_RUNTIME_DIR/hyprscreenshot.lock\" ${lib.getExe pkgs.hyprscreenshot} --notify"))
+    (b "${mainMod} + SHIFT + Print" (dspExec "${lib.getExe' pkgs.util-linux "flock"} -no \"$XDG_RUNTIME_DIR/hyprscreenshot.lock\" ${lib.getExe pkgs.hyprscreenshot} --notify"))
     (b "${mainMod} + Print" (dspExec "${grimblastCmd} --notify copy active"))
     (b "Print" (dspExec (toString hyprPrintScreen)))
     (b "${mainMod} + SHIFT + C" (dspExec "${vicinaeCmd} deeplink vicinae://launch/clipboard/history"))
