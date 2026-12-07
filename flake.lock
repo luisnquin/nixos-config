@@ -985,11 +985,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1778909592,
-        "narHash": "sha256-/GZvHfQOPbgq7RAMia28ycjKSNf6nUCxNCfiwPN1gUY=",
+        "lastModified": 1796651637,
+        "narHash": "sha256-BKWsAC0RSx8CzXaASKoPzZdwl2moB3XPS3qxE038TeQ=",
         "owner": "luisnquin",
         "repo": "nao",
-        "rev": "699e191ce9017d3072fa1085dbd31e522bcc407b",
+        "rev": "2cf6619c56a5a565d402640c453251b33ddb9fd4",
         "type": "github"
       },
       "original": {
