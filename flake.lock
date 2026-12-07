@@ -55,11 +55,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1795716213,
-        "narHash": "sha256-MnjiTscLU+N8DlnC+HqRyq5i0BjNI8IXTRmZl4ekO8U=",
+        "lastModified": 1796591465,
+        "narHash": "sha256-cZnDMhXgMJmbA4fDVeJP1zyKvlPUW2iT6iJDkkW5Gww=",
         "owner": "0xc000022070",
         "repo": "agentic-flake",
-        "rev": "5d18f0a6587e7e6a9206f0bdb2837301aaf70ec3",
+        "rev": "51d1567dde39d5143d0a58182db6b8cc57029b21",
         "type": "github"
       },
       "original": {
