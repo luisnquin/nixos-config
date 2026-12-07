@@ -9,6 +9,7 @@
     ./mobile
     ./ops
     ./pwn
+    ./options/pnpm.nix
 
     ./burning.nix
     ./ee.nix

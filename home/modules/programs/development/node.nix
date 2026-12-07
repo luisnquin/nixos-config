@@ -11,7 +11,6 @@ in {
     packages = with pkgs; [
       npkill # remove node_modules from child directories
       biome
-      pnpm
       typescript-language-server
     ];
 
@@ -23,9 +22,16 @@ in {
     '';
   };
 
-  xdg.configFile."pnpm/config.yaml".text = ''
-    minimumReleaseAge: 4320
-  '';
+  programs.pnpm = {
+    enable = true;
+    settings = {
+      minimumReleaseAge = 4320;
+      saveExact = true;
+      engineStrict = true;
+      trustPolicy = "no-downgrade";
+      updateNotifier = false;
+    };
+  };
 
   programs.npm = {
     enable = true;
