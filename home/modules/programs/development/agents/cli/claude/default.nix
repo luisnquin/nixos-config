@@ -104,7 +104,6 @@ in {
       tui = "fullscreen";
       showThinkingSummaries = true;
       autoCompactWindow = 200000;
-      voiceEnabled = true;
       voice = {
         enabled = true;
         mode = "hold";
