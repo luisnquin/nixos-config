@@ -5,6 +5,7 @@ pkgs: {
   chrome-devtools-mcp = pkgs.callPackage ./chrome-devtools-mcp {};
   davinci-resolve-mcp = pkgs.callPackage ./davinci-resolve-mcp {};
   herdr-pluck = pkgs.callPackage ./herdr-pluck {};
+  herdr-radar = pkgs.callPackage ./herdr-radar {};
   herdr-sesh = pkgs.callPackage ./herdr-sesh {};
   knots = pkgs.callPackage ./knots {};
   linear-tui = pkgs.callPackage ./linear-tui {};
