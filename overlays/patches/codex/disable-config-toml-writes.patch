@@ -7,7 +7,7 @@ diff --git a/core/src/config/edit.rs b/core/src/config/edit.rs
      let write_paths = resolve_symlink_write_paths(resolved_config_file)?;
 +    if write_paths.write_path.starts_with("/nix/store") {
 +        let owned_config = write_paths.read_path.as_deref().unwrap_or(&write_paths.write_path);
-+        return record_pending_edits(resolved_config_file, owned_config, edits);
++        return record_pending_edits(resolved_config_file, owned_config, edits).map(|()| false);
 +    }
      let serialized = match write_paths.read_path {
          Some(path) => match std::fs::read_to_string(&path) {

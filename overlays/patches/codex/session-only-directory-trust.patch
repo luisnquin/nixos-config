@@ -41,11 +41,12 @@ diff --git a/tui/src/onboarding/onboarding_screen.rs b/tui/src/onboarding/onboar
  use crate::empty_state_animation::Presentation;
  use crate::key_hint::KeyBindingListExt;
  use crate::legacy_core::config::Config;
-@@ -54,10 +48,8 @@
+@@ -54,11 +48,9 @@
  use crate::tui::Tui;
  use crate::tui::TuiEvent;
  use color_eyre::eyre::Result;
 -use color_eyre::eyre::WrapErr;
+ use std::ops::ControlFlow;
  use std::sync::Arc;
  use std::sync::RwLock;
 -use uuid::Uuid;
