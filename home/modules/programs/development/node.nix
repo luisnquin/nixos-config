@@ -12,6 +12,7 @@ in {
       npkill # remove node_modules from child directories
       biome
       pnpm
+      typescript-language-server
     ];
 
     # sessionPath managed by home/modules/path.nix

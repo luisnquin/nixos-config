@@ -94,6 +94,7 @@ in {
         "prompt-rail@oikon48" = true;
         "rust-analyzer-lsp@claude-plugins-official" = true;
         "swift-lsp@claude-plugins-official" = true;
+        "typescript-lsp@claude-plugins-official" = true;
       };
 
       model = "opus";
