@@ -97,8 +97,8 @@ in {
           src = pkgs.fetchFromGitHub {
             owner = "0xc000022070";
             repo = "skills";
-            rev = "372bd43f01a2ad6df9e7779dd7c26aade86be127";
-            sha256 = "sha256-mjn+MaqDnDM2S3GqFhaNMutRLBZdLUvjfqGzsL6CVIw=";
+            rev = "9316b30936ece0ca6e0e667d0bc253b158f8d2a0";
+            sha256 = "sha256-lKi4UPQivmtnyhhKm7zDILRxnHvaWZAt+BvK577aH/s=";
           };
         } {
           plugins = [
@@ -116,6 +116,7 @@ in {
             "nix-triage"
             "nix-upgrade"
             "nix-infra"
+            "optimize-deps"
           ];
         })
 
