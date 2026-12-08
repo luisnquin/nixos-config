@@ -14,6 +14,10 @@
       pattern = "${b}herdr[^;&|]*[[:space:]]server[[:space:]]+stop|${b}systemctl[[:space:]]+--user[[:space:]]+(stop|restart|kill)[^;&|]*herdr-hub|${b}tmux[^;&|]*[[:space:]]kill-server";
       reason = "This stops the user's herdr hub or tmux server and every agent pane in it. Ask the user to do it.";
     }
+    {
+      pattern = "getFlake[[:space:](]*\"path:|${b}nix[[:space:]][^;&|]*[[:space:]\"'=]path:[./~$]";
+      reason = "A local path: flake ref ignores .gitignore and copies the whole directory into the store on every call (zen-browser-flake/desktop is 5.8G; a loop of these saturated the disk). Use the git ref: `.`, an absolute path, `git+file://<dir>`, or builtins.getFlake (toString <dir>).";
+    }
   ];
 
   polling = {
