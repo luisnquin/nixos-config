@@ -36,13 +36,9 @@ in {
 
       analytics.enabled = false;
       feedback.enabled = false;
-      mcp_servers =
-        (kit.mkMcpServers {
-          snakeCase = true;
-        })
-        // {
-          sponsorbar.url = "https://sponsorbar.io/mcp";
-        };
+      mcp_servers = kit.mkMcpServers {
+        snakeCase = true;
+      };
 
       agents = {
         job_max_runtime_seconds = 3600;
