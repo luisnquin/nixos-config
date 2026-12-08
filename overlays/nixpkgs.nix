@@ -1,4 +1,9 @@
-{host, ...}: [
+{
+  host,
+  inputs,
+  system,
+  ...
+}: [
   (
     _self: super: {
       waybar = (super.waybar.override {wwanSupport = false;}).overrideAttrs (_oldAttrs: let
@@ -283,4 +288,26 @@
       });
     };
   })
+  (_final: prev: {
+    tailscale = prev.tailscale.overrideAttrs (_old: {
+      version = "1.106.4";
+      src = prev.fetchFromGitHub {
+        owner = "tailscale";
+        repo = "tailscale";
+        tag = "v1.106.4";
+        hash = "sha256-Mgi9NeM+U/Abkz1HCHg0vTrEOS4FJpASmJBGIvIVnPE=";
+      };
+      patches = [];
+      vendorHash = "sha256-NCb6McDN52eo4QAeLyMTg7U7pNPeX91yy85LGv9sNJA=";
+    });
+  })
+  (_final: prev:
+    prev.lib.genAttrs [
+      "tailscale"
+    ] (name: let
+      upstream = inputs.nixpkgs.legacyPackages.${system}.${name}.version;
+    in
+      assert prev.lib.assertMsg (prev.lib.versionOlder upstream prev.${name}.version)
+      "nixpkgs ships ${name} ${upstream}; drop its override above";
+        prev.${name}))
 ]
