@@ -130,7 +130,7 @@ in {
         AllowAgentForwarding = false;
         ClientAliveCountMax = 3;
         ClientAliveInterval = 60;
-        KexAlgorithms = pqKex;
+        KexAlgorithms = pqKex ++ ["ecdh-sha2-nistp384"];
       };
 
       extraConfig = ''
