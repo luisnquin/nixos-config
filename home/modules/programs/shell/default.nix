@@ -18,6 +18,7 @@
     macchina = {
       enable = true;
       ascii = host.banner;
+      interface = "wlo1";
     };
     magic-wormhole.enable = true;
     starship.enable = true;
