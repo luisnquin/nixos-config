@@ -12,8 +12,16 @@
     title = config.networking.hostName;
     message = "New SSH connection!";
   };
+
+  pqKex = [
+    "mlkem768x25519-sha256"
+    "sntrup761x25519-sha512"
+    "sntrup761x25519-sha512@openssh.com"
+  ];
 in {
   programs.mosh.enable = true;
+
+  programs.ssh.kexAlgorithms = pqKex;
 
   # Private client entries go in the deliberately unmanaged, mutable ~/.ssh/config;
   # only what is fine to publish belongs here in /etc/ssh/ssh_config.
@@ -122,6 +130,7 @@ in {
         AllowAgentForwarding = false;
         ClientAliveCountMax = 3;
         ClientAliveInterval = 60;
+        KexAlgorithms = pqKex;
       };
 
       extraConfig = ''
