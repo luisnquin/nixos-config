@@ -126,11 +126,11 @@
     },
     "black-terminal": {
       "locked": {
-        "lastModified": 1796004482,
-        "narHash": "sha256-ajv7Z09dAv87Y1GVfeYCGNyyCiGv+/+BWS5y6L/CcfI=",
+        "lastModified": 1796691379,
+        "narHash": "sha256-oPOzRd6TYp3KnRce2yNC6Fes42MB2CLvU2rTQ3nzjG8=",
         "owner": "luisnquin",
         "repo": "black-terminal",
-        "rev": "e892755f6e809f357a5d7379adfeb64c79f8b2af",
+        "rev": "b75a2cf46a322a2628a409053afe17493f3e8efd",
         "type": "github"
       },
       "original": {
@@ -985,11 +985,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796691045,
-        "narHash": "sha256-yC+53YFE8P3g9iZqZmPjQkv0nSKyymPbrvEXv5V7nTM=",
+        "lastModified": 1796692709,
+        "narHash": "sha256-Gok7WUJ17Zmt4tSQlQpgvtjZgec04Ua5ZJS3kUQeCt8=",
         "owner": "luisnquin",
         "repo": "nao",
-        "rev": "fa616acb41e9c12d061ef58b17493a7905610929",
+        "rev": "67109db9f666edc92eeb9d51ecc9c7ad0c5bb005",
         "type": "github"
       },
       "original": {
