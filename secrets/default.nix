@@ -12,11 +12,6 @@
         group = "root";
         mode = "0644";
       };
-      "certs/ccd/rootCA.key" = {
-        owner = "root";
-        group = "root";
-        mode = "0600";
-      };
       "certs/ccd/wildcard.crt" = {
         owner = "root";
         group = "root";
