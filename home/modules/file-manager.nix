@@ -39,7 +39,7 @@ in {
       }
       {
         condition = "ext ico|bmp|gif|jpeg|jpg|png|svg|webp|heic";
-        command = "${lib.getExe pkgs.feh} \"$@\"";
+        command = "${lib.getExe pkgs.imv} \"$@\"";
       }
       {
         condition = "ext pdf";

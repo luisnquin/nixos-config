@@ -1,49 +1,37 @@
 {pkgs, ...}: let
-  mkWithDesktopItemWrapper = {
-    package,
-    desktopName,
-    exec,
-    genericName,
-    name ? desktopName,
-  }: {
-    new = package.overrideAttrs (old: {
-      nativeBuildInputs = (old.nativeBuildInputs or []) ++ [pkgs.copyDesktopItems];
-      desktopItems = [
-        (pkgs.makeDesktopItem {
-          inherit name desktopName exec genericName;
-        })
-      ];
-    });
-    desktopFile = "${name}.desktop";
-  };
-
-  feh = mkWithDesktopItemWrapper {
-    package = pkgs.feh;
-    desktopName = "feh";
-    exec = "feh --fullscreen %f";
-    genericName = "Image Viewer";
-  };
-
-  sxiv = mkWithDesktopItemWrapper {
-    package = pkgs.sxiv;
-    desktopName = "sxiv (gif)";
-    name = "sxiv-gif";
-    exec = "sxiv -a %f";
-    genericName = "Gif Viewer";
-  };
+  wl-copy = "${pkgs.wl-clipboard}/bin/wl-copy";
 in {
-  home.packages = [
-    pkgs.imagemagick
-    sxiv.new
-    feh.new
-  ];
+  home.packages = [pkgs.imagemagick];
+
+  programs.imv = {
+    enable = true;
+    settings = {
+      options = {
+        overlay_font = "Cascadia Code:11";
+        overlay_position_bottom = true;
+        overlay_text = "[\${imv_current_index}/\${imv_file_count}] \${imv_width}x\${imv_height} \${imv_scale}% \${imv_current_file}";
+        title_text = "imv - \$(basename \"\${imv_current_file}\")";
+      };
+
+      binds = {
+        "<Shift+R>" = "rotate by -90";
+        "<Ctrl+h>" = "flip horizontal";
+        "<Ctrl+v>" = "flip vertical";
+        y = "exec ${wl-copy} < \"$imv_current_file\"";
+        "<Shift+Y>" = "exec printf %s \"$imv_current_file\" | ${wl-copy}";
+        e = "exec gimp \"$imv_current_file\"";
+        "<Shift+W>" = "exec awww img \"$imv_current_file\"";
+        "<Delete>" = "exec ${pkgs.glib}/bin/gio trash \"$imv_current_file\"; close";
+      };
+    };
+  };
 
   xdg.mimeApps = let
     heliumDesktop = "helium.desktop";
 
     defaultApps = {
-      "image/*" = [feh.desktopFile];
-      "image/gif" = [sxiv.desktopFile];
+      "image/*" = ["imv.desktop"];
+      "image/gif" = ["imv.desktop"];
     };
 
     unsetHelium = builtins.mapAttrs (_: _: [heliumDesktop]) defaultApps;
