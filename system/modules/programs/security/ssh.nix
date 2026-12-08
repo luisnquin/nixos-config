@@ -15,6 +15,8 @@
 in {
   programs.mosh.enable = true;
 
+  # Private client entries go in the deliberately unmanaged, mutable ~/.ssh/config;
+  # only what is fine to publish belongs here in /etc/ssh/ssh_config.
   programs.ssh.extraConfig = ''
     Host rose
       User luisnquin
