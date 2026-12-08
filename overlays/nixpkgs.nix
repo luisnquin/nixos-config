@@ -239,6 +239,7 @@
         ++ [
           ./patches/vicinae/launch-prefers-non-default-gpu-on-discrete-gpu.patch
           ./patches/vicinae/open-clipboard-image-preview-on-click.patch
+          ./patches/vicinae/order-favorites-first-in-empty-provider-search.patch
         ];
     });
   })

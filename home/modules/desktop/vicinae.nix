@@ -42,6 +42,8 @@ in {
         layer = "overlay";
       };
 
+      favorites = ["applications:zen-beta" "applications:helium"];
+
       providers.applications = {
         entrypoints."zen-beta".alias = "zen";
         preferences.launchPrefix = "systemd-run --user --scope --slice=app.slice --";
