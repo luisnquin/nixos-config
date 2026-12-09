@@ -9,6 +9,7 @@ pkgs:
   heft = pkgs.callPackage ./heft {};
   herdr-autoname = pkgs.callPackage ./herdr-autoname {};
   herdr-recall = pkgs.callPackage ./herdr-recall {};
+  herdr-tmux-bridge = pkgs.callPackage ./herdr-tmux-bridge {};
   mcp-gateway = pkgs.callPackage ./mcp-gateway {};
   outage = pkgs.callPackage ./outage {};
   phone = pkgs.callPackage ./phone {};

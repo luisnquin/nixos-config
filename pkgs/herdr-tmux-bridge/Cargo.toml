@@ -1,0 +1,15 @@
+[package]
+name = "herdr-tmux-bridge"
+version = "0.1.0"
+edition = "2021"
+description = "shows agents running in tmux panes inside herdr, without moving them"
+license = "MIT"
+
+[dependencies]
+rustix = { version = "1", features = ["termios"] }
+signal-hook = "0.3"
+tinyjson = "2"
+
+[profile.release]
+lto = true
+strip = true

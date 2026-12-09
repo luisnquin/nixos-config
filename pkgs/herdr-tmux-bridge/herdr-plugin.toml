@@ -1,0 +1,15 @@
+id = "herdr-tmux-bridge"
+name = "Herdr tmux bridge"
+version = "0.1.0"
+min_herdr_version = "0.9.0"
+description = "mirror agents that run in tmux panes into herdr"
+platforms = ["linux", "macos"]
+
+[[startup]]
+command = ["bin/herdr-tmux-bridge", "scan"]
+
+[[actions]]
+id = "scan"
+title = "Show agents running in tmux"
+contexts = ["global"]
+command = ["bin/herdr-tmux-bridge", "scan"]

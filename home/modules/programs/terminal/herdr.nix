@@ -12,6 +12,7 @@
     pkgs.herdr-radar
     pkgs.herdr-recall
     pkgs.herdr-sesh
+    pkgs.herdr-tmux-bridge
   ];
 
   pluginEntry = pkg: let
@@ -32,6 +33,18 @@
   );
 
   radar = (lib.importTOML "${pkgs.herdr-radar}/share/herdr-radar/managed.toml").ui;
+
+  ownerCell = {
+    token = "$owner";
+    fg = "#6aa84f";
+    bold = false;
+    dim = false;
+  };
+  withOwner = map (lib.concatMap (cell: [cell] ++ lib.optional (builtins.isAttrs cell && cell.token == "$group_stale") ownerCell));
+  sidebar = lib.recursiveUpdate radar.sidebar {
+    agents.rows = withOwner radar.sidebar.agents.rows;
+    agents.rows_by_agent = lib.mapAttrs (_: withOwner) radar.sidebar.agents.rows_by_agent;
+  };
 
   hubUp = pkgs.writeShellScript "herdr-hub-up" ''
     ${lib.getExe pkgs.herdr} --session hub status server | ${lib.getExe pkgs.gnugrep} -q '^status: running'
@@ -61,6 +74,7 @@ in {
         "ZDOTDIR=${config.programs.zsh.dotDir}"
         "WAYLAND_DISPLAY=wayland-1"
         "DISPLAY=:0"
+        "TMUX_TMPDIR=%t"
       ];
       Restart = "on-failure";
       RestartSec = 2;
@@ -115,7 +129,7 @@ in {
 
         # No marker comments here, so radar reads these as foreign and never
         # rewrites the Nix-owned config.toml.
-        inherit (radar) sidebar;
+        inherit sidebar;
 
         tab_bar_right_separator = " · ";
         tab_bar_right = [

@@ -10,6 +10,7 @@
   phone = lib.getExe pkgs.phone;
   redactSecrets = lib.getExe pkgs.redact-secrets;
   herdrSession = kit.mkHerdrSessionCmd "claude";
+  herdrTmux = ''[ -n "''${TMUX_PANE:-}" ] && env -u HERDR_PANE_ID -u HERDR_SOCKET_PATH HERDR_SESSION=hub ${lib.getExe pkgs.herdr-tmux-bridge} adopt "$TMUX_PANE" >/dev/null 2>&1 || true'';
   diffReview = pkgs.writeShellApplication {
     name = "agent-diff-review";
     runtimeInputs = [pkgs.git pkgs.jq pkgs.coreutils pkgs.gawk pkgs.gnugrep];
@@ -82,6 +83,7 @@ in {
             (kit.mkTerminalStatusCmd "clear" "claude")
             (kit.mkAudioCmd [kit.sounds.ifarm])
             herdrSession
+            herdrTmux
           ];
         })
       ];
