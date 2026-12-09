@@ -126,6 +126,7 @@ in
     (b "${mainMod} + RETURN" (dspExec (lib.getExe config.programs.ghostty.package)))
     (b "XF86AudioMicMute" (sound "--toggle-mic"))
     (b "XF86AudioMute" (sound "--toggle-vol"))
+    (b "SHIFT + XF86AudioMute" (hyprstfu "-mute-all"))
     (b "XF86AudioLowerVolume" (sound "--dec"))
     (b "XF86AudioRaiseVolume" (sound "--inc"))
     (b "${mainMod} + XF86AudioRaiseVolume" (sound "--inc --unleashed"))
