@@ -10,6 +10,13 @@
       alsa.enable = true;
       alsa.support32Bit = true;
       pulse.enable = true;
+      # A muted stream would otherwise mute every later stream of the same app.
+      wireplumber.extraConfig."51-no-playback-restore"."stream.rules" = [
+        {
+          matches = [{"media.class" = "Stream/Output/Audio";}];
+          actions.update-props."state.restore-props" = false;
+        }
+      ];
     };
 
     # ALSA provides a udev rule for restoring volume settings.
