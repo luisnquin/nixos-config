@@ -764,11 +764,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1778909122,
-        "narHash": "sha256-wOg6lhMPlsBZX35e4fB3JzdyVfQo9xWuiWr9gBx5g0c=",
+        "lastModified": 1796779479,
+        "narHash": "sha256-PuYtUNsKXdspQUOZ50PW2i2fluL1JfPne16HrXviox4=",
         "owner": "luisnquin",
         "repo": "hyprstfu",
-        "rev": "7af12f826cc6a99630b286bc50a98d383729a0e7",
+        "rev": "b8931296afbdc85f2794a1e89da31cf81ad65406",
         "type": "github"
       },
       "original": {
@@ -1093,11 +1093,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1795218019,
-        "narHash": "sha256-JqPvIBDP6CameKNZmBHsCuBxblOL2+8fClJ5USqaVpY=",
+        "lastModified": 1796779487,
+        "narHash": "sha256-jLVQQU03D2qJomd7UZWMDEzNvwqnGFhfxrJbEXfbX7A=",
         "owner": "0xc000022070",
         "repo": "nixpkgs-extra",
-        "rev": "a395b6e4882078de1930a67095ec111483c28eb7",
+        "rev": "81e206c9184793f82cfa2018e2eec49e0b40a0de",
         "type": "github"
       },
       "original": {
