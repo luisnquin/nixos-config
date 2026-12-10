@@ -45,6 +45,7 @@ in {
               commands = [
                 (kit.mkTerminalStatusCmd "working" "codex · working")
                 (kit.mkAudioCmd [kit.sounds.ifrsig])
+                "${lib.getExe pkgs.herdr-turn} mark || true"
               ];
             })
           ];
