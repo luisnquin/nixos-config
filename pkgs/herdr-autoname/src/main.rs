@@ -947,21 +947,20 @@ impl Namer {
 
     /// State is written after the call, so a failed report is retried.
     fn report_icon(&self, scope: &str, id: &str, icon: &str) {
-        if self.icons.get(id).as_deref() == Some(icon) {
+        self.report_tokens(scope, id, &[format!("icon={icon}")]);
+    }
+
+    fn report_tokens(&self, scope: &str, id: &str, tokens: &[String]) {
+        let value = tokens.join("\u{1f}");
+        if self.icons.get(id).as_deref() == Some(value.as_str()) {
             return;
         }
-        let token = format!("icon={icon}");
-        let reported = herdr_ok(&[
-            scope,
-            "report-metadata",
-            id,
-            "--source",
-            METADATA_SOURCE,
-            "--token",
-            &token,
-        ]);
-        if reported {
-            self.icons.set(id, icon);
+        let mut args = vec![scope, "report-metadata", id, "--source", METADATA_SOURCE];
+        for token in tokens {
+            args.extend(["--token", token.as_str()]);
+        }
+        if herdr_ok(&args) {
+            self.icons.set(id, &value);
         }
     }
 
@@ -975,7 +974,11 @@ impl Namer {
         ) else {
             return;
         };
-        self.report_icon("pane", pane_id, &self.cfg.agent_icon(agent));
+        let mut tokens = vec![format!("icon={}", self.cfg.agent_icon(agent))];
+        if let Some(cwd) = str_at(pane, &["foreground_cwd"]).or_else(|| str_at(pane, &["cwd"])) {
+            tokens.push(format!("tech={}", self.cfg.dir_icon(cwd)));
+        }
+        self.report_tokens("pane", pane_id, &tokens);
     }
 
     fn report_space_icon(&self, ws_id: &str, cwd: &str) {

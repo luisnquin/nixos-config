@@ -40,7 +40,10 @@
     bold = false;
     dim = false;
   };
-  withOwner = map (lib.concatMap (cell: [cell] ++ lib.optional (builtins.isAttrs cell && cell.token == "$group_stale") ownerCell));
+  withOwner = map (lib.concatMap (cell:
+    [cell]
+    ++ lib.optional (builtins.isAttrs cell && cell.token == "$group_stale") ownerCell
+    ++ lib.optional (builtins.isAttrs cell && cell.token == "$logo_stale") (iconCell // {token = "$tech";})));
 
   glyph = hex: builtins.fromJSON ''"\u${hex}"'';
   techColors = {
