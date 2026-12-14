@@ -59,8 +59,8 @@ in {
           src = pkgs.fetchFromGitHub {
             owner = "mattpocock";
             repo = "skills";
-            rev = "5863806dd4e15c63174bee4e7515a4256792ecfa";
-            hash = "sha256-nxTjN6ePfumLCJ77zw4kdMwPeOHU2TztFZPOiMr3zGw=";
+            rev = "dc4eb4d7e5e8c7a6720fb10d7823984ad11b49bf";
+            hash = "sha256-R+WSQpUTsVO9lTX3pLUDNqREm3xCL+XwdEPYPnpqOYM=";
             rootDir = "skills/engineering";
           };
         } {
