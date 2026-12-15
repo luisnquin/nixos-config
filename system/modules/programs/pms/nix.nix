@@ -1,4 +1,5 @@
 {
+  config,
   inputs,
   system,
   pkgs,
@@ -33,7 +34,6 @@
     gc = {
       automatic = true;
       dates = "daily";
-      options = "--delete-older-than 3d";
     };
 
     # Nix store
@@ -74,6 +74,8 @@
       ];
     };
   };
+
+  systemd.services.nix-gc.preStart = "${config.nix.package}/bin/nix-env --profile /nix/var/nix/profiles/system --delete-generations +${toString config.boot.lanzaboote.configurationLimit}";
 
   # nix refuses a build-dir with a world-writable ancestor, and /persist/tmp
   # is the old root's 1777 /tmp
