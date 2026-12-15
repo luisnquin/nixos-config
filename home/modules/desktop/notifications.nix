@@ -3,11 +3,6 @@
     pkgs.libnotify
   ];
 
-  services.kdeconnect = {
-    enable = true;
-    indicator = true;
-  };
-
   services.pile = {
     enable = true;
     rules = [

@@ -1,5 +1,4 @@
 {
-  isTiling,
   config,
   host,
   pkgs,
@@ -82,10 +81,4 @@
       };
     };
   };
-
-  programs.kdeconnect.enable = true;
-
-  xdg.portal.extraPortals = lib.mkIf (isTiling && config.programs.kdeconnect.enable) [
-    pkgs.kdePackages.xdg-desktop-portal-kde
-  ];
 }
