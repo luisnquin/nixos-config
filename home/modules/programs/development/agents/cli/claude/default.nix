@@ -7,6 +7,16 @@
 }: let
   kit = mkAgentKit {};
   sources = builtins.mapAttrs (_: pkgs.fetchFromGitHub) (lib.importJSON ./plugins-sources.json);
+  chatClean = pkgs.applyPatches {
+    name = "chat-clean";
+    src = sources.chat-clean;
+    postPatch = ''
+      substituteInPlace hooks/register.tsx \
+        --replace-fail 'clock.every(70,' 'clock.every(560,' \
+        --replace-fail 'sweepRef)) ?? 0) >> 3) % 4' 'sweepRef)) ?? 0)) % 4' \
+        --replace-fail 'clock.every(120,' 'clock.every(240,'
+    '';
+  };
 in {
   imports = [
     ./hooks.nix
@@ -34,7 +44,7 @@ in {
       }
       run mkdir -p "${skills}" "${stamps}"
       claudeMod phone ${pkgs.phone.claudePlugin}
-      claudeMod chat-clean ${sources.chat-clean}
+      claudeMod chat-clean ${chatClean}
     '';
 
   xdg.configFile."ccstatusline/settings.json" = let
@@ -128,7 +138,7 @@ in {
         "type" = "command";
         "command" = "upgraded statusline ${lib.escapeShellArg (lib.getExe pkgs.llm-agents.ccstatusline)}";
         "padding" = 0;
-        "refreshInterval" = 5;
+        "refreshInterval" = 15;
       };
 
       permissions = kit.mkAgentPermissions "claude" {};
