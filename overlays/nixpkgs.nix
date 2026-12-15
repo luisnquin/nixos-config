@@ -41,7 +41,6 @@
           ./patches/codex/presentation-card.patch
           ./patches/codex/terminal-terminfo-dirs.patch
           ./patches/codex/custom-input-bar.patch
-          ./patches/codex/disable-cloud-tasks.patch
           ./patches/codex/default-bypass-hook-trust.patch
           ./patches/codex/disable-update-advice.patch
           ./patches/codex/session-only-directory-trust.patch
