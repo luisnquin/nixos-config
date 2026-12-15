@@ -3,7 +3,6 @@
 #include <fcntl.h>
 #include <locale.h>
 #include <math.h>
-#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -18,33 +17,20 @@
 #ifndef GIT
 #define GIT "git"
 #endif
-#ifndef CURL
-#define CURL "curl"
-#endif
 
 #define GIT_ARGS GIT, "-c", "core.fsmonitor=", "-c", "safe.bareRepository=explicit"
 #define SEPARATOR "\033[90m | \033[39m"
 #define RESERVED_COLUMNS 5
 #define PAYLOAD_TRUSTED 180
-#define CACHE_MAX_AGE 180
-#define LOCK_MAX_AGE 30
-#define LOCK_HORIZON 86400
-#define RATE_LIMIT_BACKOFF 300
 #define MAX_FILTER_ARGS 128
 
 #define J cJSON_GetObjectItemCaseSensitive
 
 enum { SESSION, WEEKLY, WINDOWS };
-enum error { NONE, NO_CREDENTIALS, TIMEOUT, RATE_LIMITED, API_ERROR, PARSE_ERROR };
-
-static const char *const error_text[] = {
-    "", "[No credentials]", "[Timeout]", "[Rate limited]", "[API Error]", "[Parse Error]"};
-
 static const char *const buckets[] = {"five_hour", "seven_day"};
 
 struct usage {
     double percent[WINDOWS], reset[WINDOWS], fetched_at;
-    enum error error;
 };
 
 struct proc {
@@ -97,7 +83,7 @@ static char *slurp(FILE *f) {
     return data;
 }
 
-static struct proc start(char *const argv[], const char *dir, const char *input) {
+static struct proc start(char *const argv[], const char *dir) {
     struct proc p = {-1, -1};
     int in[2], out[2];
     if (pipe2(in, O_CLOEXEC)) return p;
@@ -106,7 +92,6 @@ static struct proc start(char *const argv[], const char *dir, const char *input)
         close(in[1]);
         return p;
     }
-    if (input) dprintf(in[1], "%s", input);
     close(in[1]);
     p.pid = fork();
     if (p.pid == 0) {
@@ -310,160 +295,46 @@ static const char *cache_path(const char *name) {
     return path;
 }
 
-static void lock_usage(double until, enum error error) {
-    FILE *f = fopen(cache_path("usage.lock"), "we");
-    if (!f) return;
-    fprintf(f, "%.0f %d\n", until, error);
-    fclose(f);
-}
-
-static enum error usage_lock(void) {
-    FILE *f = fopen(cache_path("usage.lock"), "re");
-    double until = 0;
-    int error = NONE;
-    if (!f) return NONE;
-    if (fscanf(f, "%lf %d", &until, &error) != 2 || error < NONE || error > PARSE_ERROR) error = TIMEOUT;
-    fclose(f);
-    return until > now() && until <= now() + LOCK_HORIZON ? error : NONE;
-}
-
-static uint64_t fingerprint(const char *s) {
-    uint64_t hash = 0xcbf29ce484222325;
-    while (*s) hash = (hash ^ (unsigned char)*s++) * 0x100000001b3;
-    return hash;
-}
-
-static int read_usage_cache(uint64_t account, struct usage *u) {
+static struct usage read_usage_cache(void) {
+    struct usage u = {{NAN, NAN}, {NAN, NAN}, NAN};
     FILE *f = fopen(cache_path("usage"), "re");
-    unsigned long long owner;
-    int fields = 0;
-    if (!f) return 0;
-    fields = fscanf(f, "%llx %lf %lf %lf %lf %lf", &owner, &u->fetched_at, &u->percent[SESSION],
-                    &u->reset[SESSION], &u->percent[WEEKLY], &u->reset[WEEKLY]);
+    if (!f) return u;
+    if (fscanf(f, "%lf %lf %lf %lf %lf", &u.fetched_at, &u.percent[SESSION], &u.reset[SESSION],
+               &u.percent[WEEKLY], &u.reset[WEEKLY]) != 5)
+        u.percent[SESSION] = u.percent[WEEKLY] = NAN;
     fclose(f);
-    u->error = NONE;
-    return fields == 6 && owner == account;
-}
-
-static void write_usage_cache(uint64_t account, const struct usage *u) {
-    FILE *f = fopen(cache_path("usage"), "we");
-    if (!f) return;
-    fprintf(f, "%llx %.3f %.17g %.17g %.17g %.17g\n", (unsigned long long)account, u->fetched_at,
-            u->percent[SESSION], u->reset[SESSION], u->percent[WEEKLY], u->reset[WEEKLY]);
-    fclose(f);
-}
-
-static int has_required(const struct usage *u, const int required[WINDOWS]) {
-    return !(required[SESSION] && isnan(u->percent[SESSION])) &&
-           !(required[WEEKLY] && isnan(u->percent[WEEKLY]));
-}
-
-static struct usage stale_or_error(uint64_t account, const int required[WINDOWS], enum error error) {
-    struct usage u;
-    if (read_usage_cache(account, &u)) {
-        for (int i = 0; i < WINDOWS; i++)
-            if (u.reset[i] <= now()) u.percent[i] = u.reset[i] = NAN;
-        if (!has_required(&u, required)) u.error = error;
-        return u;
-    }
-    return (struct usage){{NAN, NAN}, {NAN, NAN}, NAN, error};
-}
-
-static int parse_usage(const char *body, struct usage *u) {
-    static const char *const kinds[] = {"session", "weekly_all"};
-    cJSON *root = cJSON_Parse(body);
-    if (!cJSON_IsObject(root)) {
-        cJSON_Delete(root);
-        return 0;
-    }
-    for (int i = 0; i < WINDOWS; i++) {
-        const cJSON *bucket = J(root, buckets[i]), *limit;
-        u->percent[i] = cJSON_IsNull(bucket) ? 0 : num(J(bucket, "utilization"));
-        u->reset[i] = iso_time(str(J(bucket, "resets_at")));
-        cJSON_ArrayForEach(limit, J(root, "limits")) {
-            const char *kind = str(J(limit, "kind")), *reset = str(J(limit, "resets_at"));
-            if (!kind || strcmp(kind, kinds[i])) continue;
-            double percent = num(J(limit, "percent"));
-            if (or_zero(percent) || reset || str(J(J(J(limit, "scope"), "model"), "display_name"))) {
-                if (isnan(u->percent[i])) u->percent[i] = percent;
-                if (isnan(u->reset[i])) u->reset[i] = iso_time(reset);
-            }
-            break;
-        }
-    }
-    u->fetched_at = now();
-    u->error = NONE;
-    cJSON_Delete(root);
-    return !isnan(u->percent[SESSION]) || !isnan(u->percent[WEEKLY]);
-}
-
-static struct usage fetch_usage(const int required[WINDOWS]) {
-    char path[4096], config[16384], body[65536];
-    const char *dir = getenv("CLAUDE_CONFIG_DIR"), *home = getenv("HOME");
-    if (dir && *dir) snprintf(path, sizeof path, "%s/.credentials.json", dir);
-    else snprintf(path, sizeof path, "%s/.claude/.credentials.json", home ? home : "");
-    char *raw = slurp(fopen(path, "re"));
-    cJSON *credentials = raw ? cJSON_Parse(raw) : NULL;
-    const cJSON *oauth = J(credentials, "claudeAiOauth");
-    const char *token = str(J(oauth, "accessToken")), *refresh = str(J(oauth, "refreshToken"));
-    uint64_t account = token ? fingerprint(refresh ? refresh : token) : 0;
-    int config_size = 0;
-    if (token && !strpbrk(token, "\"\\\r\n"))
-        config_size = snprintf(config, sizeof config, "header = \"Authorization: Bearer %s\"\n", token);
-    free(raw);
-    cJSON_Delete(credentials);
-
-    struct usage u;
-    if (read_usage_cache(account, &u) && fabs(now() - u.fetched_at) < CACHE_MAX_AGE && has_required(&u, required))
-        return u;
-    if (config_size <= 0 || config_size >= (int)sizeof config)
-        return stale_or_error(account, required, NO_CREDENTIALS);
-    enum error locked = usage_lock();
-    if (locked) return stale_or_error(account, required, locked);
-
-    lock_usage(now() + LOCK_MAX_AGE, TIMEOUT);
-    char *argv[] = {CURL, "-q", "-s", "-m", "5", "-K", "-", "-H", "anthropic-beta: oauth-2025-04-20",
-                    "-w", "\n%{http_code} %header{retry-after}",
-                    "https://api.anthropic.com/api/oauth/usage", NULL};
-    int size = finish(start(argv, NULL, config), body, sizeof body);
-    char *trailer = size > 0 ? strrchr(body, '\n') : NULL;
-    int status = 0, retry = 0;
-    if (trailer) {
-        sscanf(trailer, "%d %d", &status, &retry);
-        *trailer = 0;
-    }
-    if (status == 429) {
-        lock_usage(now() + (retry > 0 ? retry : RATE_LIMIT_BACKOFF), RATE_LIMITED);
-        return stale_or_error(account, required, RATE_LIMITED);
-    }
-    if (status != 200 || !*body) return stale_or_error(account, required, API_ERROR);
-    if (!parse_usage(body, &u)) {
-        lock_usage(now() + LOCK_MAX_AGE, PARSE_ERROR);
-        return stale_or_error(account, required, PARSE_ERROR);
-    }
-    write_usage_cache(account, &u);
-    if (has_required(&u, required)) unlink(cache_path("usage.lock"));
+    for (int i = 0; i < WINDOWS; i++)
+        if (u.reset[i] <= now()) u.percent[i] = NAN;
     return u;
 }
 
+static void write_usage_cache(const struct usage *u) {
+    FILE *f = fopen(cache_path("usage"), "we");
+    if (!f) return;
+    fprintf(f, "%.3f %.17g %.17g %.17g %.17g\n", u->fetched_at, u->percent[SESSION], u->reset[SESSION],
+            u->percent[WEEKLY], u->reset[WEEKLY]);
+    fclose(f);
+}
+
 static struct usage get_usage(const cJSON *limits, double responded_at) {
-    struct usage u = {.fetched_at = NAN};
-    int idle = now() - responded_at > PAYLOAD_TRUSTED, required[WINDOWS], missing = 0;
+    struct usage u = {.fetched_at = now()};
+    int idle = now() - responded_at > PAYLOAD_TRUSTED, missing = 0;
     for (int i = 0; i < WINDOWS; i++) {
         u.percent[i] = num(J(J(limits, buckets[i]), "used_percentage"));
         u.reset[i] = num(J(J(limits, buckets[i]), "resets_at"));
         missing |= isnan(u.percent[i]);
-        required[i] = isnan(u.percent[i]) || idle;
     }
-    if (!required[SESSION] && !required[WEEKLY]) return u;
-    struct usage api = fetch_usage(required);
-    if (missing) u.error = api.error;
+    if (!idle && !missing) {
+        if (!isnan(responded_at)) write_usage_cache(&u);
+        return u;
+    }
+    struct usage cached = read_usage_cache();
     for (int i = 0; i < WINDOWS; i++) {
-        int same = fabs(u.reset[i] - api.reset[i]) <= 60;
-        int over = u.reset[i] <= now() && !(api.reset[i] <= now());
-        int fresher = idle && !api.error && api.fetched_at > responded_at &&
-                      (same ? api.percent[i] >= u.percent[i] : over);
-        if (isnan(u.percent[i]) || (fresher && !isnan(api.percent[i]))) u.percent[i] = api.percent[i];
+        int same = fabs(u.reset[i] - cached.reset[i]) <= 60;
+        int over = u.reset[i] <= now() && cached.reset[i] > now();
+        int fresher = idle && cached.fetched_at > responded_at &&
+                      (same ? cached.percent[i] >= u.percent[i] : over);
+        if (isnan(u.percent[i]) || (fresher && !isnan(cached.percent[i]))) u.percent[i] = cached.percent[i];
     }
     return u;
 }
@@ -510,10 +381,10 @@ static void git_status(const char *dir, char **branch, char **changes) {
     char inside[16], ref[4096], config[65536];
     char *filters[MAX_FILTER_ARGS];
     setenv("GIT_OPTIONAL_LOCKS", "0", 1);
-    struct proc work_tree = start((char *[]){GIT_ARGS, "rev-parse", "--is-inside-work-tree", NULL}, dir, NULL);
-    struct proc head = start((char *[]){GIT_ARGS, "symbolic-ref", "HEAD", NULL}, dir, NULL);
+    struct proc work_tree = start((char *[]){GIT_ARGS, "rev-parse", "--is-inside-work-tree", NULL}, dir);
+    struct proc head = start((char *[]){GIT_ARGS, "symbolic-ref", "HEAD", NULL}, dir);
     struct proc filter = start((char *[]){GIT_ARGS, "config", "--includes", "--show-scope", "-z",
-                                          "--get-regexp", "^filter\\.", NULL}, dir, NULL);
+                                          "--get-regexp", "^filter\\.", NULL}, dir);
     finish_line(work_tree, inside, sizeof inside);
     int named = finish_line(head, ref, sizeof ref) > 0;
     int config_size = finish(filter, config, sizeof config);
@@ -524,7 +395,7 @@ static void git_status(const char *dir, char **branch, char **changes) {
     }
     if (named) {
         *branch = sanitize(strncmp(ref, "refs/heads/", 11) ? ref : ref + 11);
-    } else if (finish_line(start((char *[]){GIT_ARGS, "rev-parse", "--short", "HEAD", NULL}, dir, NULL),
+    } else if (finish_line(start((char *[]){GIT_ARGS, "rev-parse", "--short", "HEAD", NULL}, dir),
                            ref, sizeof ref) > 0) {
         if (asprintf(branch, "(%s)", ref) < 0) exit(1);
     } else {
@@ -544,7 +415,7 @@ static void git_status(const char *dir, char **branch, char **changes) {
             argv[n++] = "--ignore-submodules=dirty";
             if (cached) argv[n++] = "--cached";
             argv[n++] = "--shortstat";
-            diffs[cached] = start(argv, dir, NULL);
+            diffs[cached] = start(argv, dir);
         }
         diff_counts(diffs[0], &insertions, &deletions);
         diff_counts(diffs[1], &insertions, &deletions);
@@ -584,15 +455,10 @@ static void put_context_bar(FILE *f, double used, double total) {
 
 static int put_usage(FILE *f, const struct usage *u, int window, const char *separator) {
     static const char *const labels[] = {"\033[96m5h: ", "\033[95mWeekly: "};
-    if (isnan(u->percent[window])) {
-        if (!u->error) return 0;
-        fprintf(f, "%s%.5s%s", separator, labels[window], error_text[u->error]);
-    } else {
-        fprintf(f, "%s%s", separator, labels[window]);
-        put_fixed(f, clamp(u->percent[window]), 1);
-        putc('%', f);
-    }
-    fputs("\033[39m", f);
+    if (isnan(u->percent[window])) return 0;
+    fprintf(f, "%s%s", separator, labels[window]);
+    put_fixed(f, clamp(u->percent[window]), 1);
+    fputs("%\033[39m", f);
     return 1;
 }
 

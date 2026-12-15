@@ -2,7 +2,6 @@
   lib,
   stdenv,
   cjson,
-  curl,
   gitMinimal,
 }:
 stdenv.mkDerivation {
@@ -22,7 +21,7 @@ stdenv.mkDerivation {
   buildPhase = ''
     runHook preBuild
     $CC -O2 -Wall -Wextra -Werror \
-      -DGIT='"${lib.getExe gitMinimal}"' -DCURL='"${lib.getExe curl}"' \
+      -DGIT='"${lib.getExe gitMinimal}"' \
       cccstatusline.c -o cccstatusline -lcjson -lm
     runHook postBuild
   '';
