@@ -44,6 +44,8 @@
   pctlCmd = lib.getExe pkgs.playerctl;
   pctlFallback = cmd: "bash -c 'if ${pctlCmd} --player=spotify status 2>/dev/null | grep -q Playing; then ${pctlCmd} ${cmd} --player=spotify; else ${pctlCmd} ${cmd}; fi'";
 
+  withMesaEgl = cmd: "__EGL_VENDOR_LIBRARY_FILENAMES=/run/opengl-driver/share/glvnd/egl_vendor.d/50_mesa.json ${cmd}";
+
   sound = flags: dspExec "${lib.getExe pkgs.scripts.sys-sound} ${flags}";
   brightness = flags: dspExec "${lib.getExe pkgs.scripts.sys-brightness} ${flags}";
   hyprstfu = flags: dspExec "${lib.getExe pkgs.hyprstfu} ${flags}";
@@ -141,7 +143,7 @@ in
     (b "${mainMod} + SHIFT + XF86AudioRaiseVolume" (hyprstfu "-volume 5+"))
     (b "${mainMod} + K" tmuxDrop.toggle)
 
-    (b "${mainMod} + SHIFT + Print" (dspExec "${lib.getExe' pkgs.util-linux "flock"} -no \"$XDG_RUNTIME_DIR/hyprscreenshot.lock\" ${lib.getExe pkgs.hyprscreenshot} --notify"))
+    (b "${mainMod} + SHIFT + Print" (dspExec (withMesaEgl "${lib.getExe' pkgs.util-linux "flock"} -no \"$XDG_RUNTIME_DIR/hyprscreenshot.lock\" ${lib.getExe pkgs.hyprscreenshot} --notify")))
     (b "${mainMod} + Print" (dspExec "${grimblastCmd} --notify copy active"))
     (b "Print" (dspExec (toString hyprPrintScreen)))
     (b "${mainMod} + SHIFT + C" (dspExec "${vicinaeCmd} deeplink vicinae://launch/clipboard/history"))
