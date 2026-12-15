@@ -209,23 +209,11 @@ fn wait(pending: &[u8], unsettled: bool) -> Duration {
     }
 }
 
-async fn spawned(server: &Server, device: &Device, size: Size) -> Result<tokio::process::Child> {
+async fn spawned(server: &Server, device: &Device, size: Size) -> Result<crate::child::Child> {
     let mut source = source(server, device, size).await?;
     source
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .kill_on_drop(true);
-
-    // SAFETY: runs in the forked child before exec; the closure captures nothing
-    // and only issues prctl, which is async-signal-safe (no allocation, no locks)
-    #[cfg(target_os = "linux")]
-    #[allow(unsafe_code)]
-    unsafe {
-        source.pre_exec(|| {
-            libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM);
-            Ok(())
-        });
-    }
+        .stderr(Stdio::null());
 
     source.spawn().context("starting the screen encoder")
 }
@@ -264,7 +252,7 @@ async fn settled(server: &Server, device: &Device) -> Option<(Vec<u8>, usize, us
     Some((rgb.into_raw(), width, height))
 }
 
-async fn source(server: &Server, device: &Device, size: Size) -> Result<tokio::process::Command> {
+async fn source(server: &Server, device: &Device, size: Size) -> Result<crate::child::Command> {
     if device.platform == Platform::Simulator {
         let mut receiver = simctl::stream(&where_of(device), simctl::udid(device)?, ENCODED_WIDTH)?;
         receiver.stdin(Stdio::piped());
@@ -279,7 +267,7 @@ async fn source(server: &Server, device: &Device, size: Size) -> Result<tokio::p
     let serial = serial_of(server, device).await?;
     let encoded = encoded(size);
 
-    let mut adb = tokio::process::Command::from(server.command());
+    let mut adb = crate::child::Command::from(server.command());
     adb.args([
         "-s",
         &serial,

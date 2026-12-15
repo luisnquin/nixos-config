@@ -460,7 +460,7 @@ async fn deliver(device: &Device, sink: &Sink, png: Vec<u8>, shot: &Shot) -> Res
             (msg.clone(), msg, preview(png))
         }
         Sink::Clipboard => {
-            let mut cmd = tokio::process::Command::new("wl-copy");
+            let mut cmd = crate::child::Command::new("wl-copy");
 
             cmd.args(["--type", shot.mime()]);
 
@@ -529,7 +529,7 @@ fn preview_in(dir: &Path, png: &[u8]) -> Option<PathBuf> {
 /// Best effort: a missing notify-send or a dead bus must not fail a capture that
 /// already landed.
 async fn notify(summary: &str, body: &str, icon: Option<&Path>) {
-    let mut cmd = tokio::process::Command::new("notify-send");
+    let mut cmd = crate::child::Command::new("notify-send");
 
     cmd.args(["--app-name=phone", "--expire-time=4000"])
         .stdin(Stdio::null())
@@ -547,7 +547,7 @@ async fn notify(summary: &str, body: &str, icon: Option<&Path>) {
 
 /// Only the front process is waited on: anything it forks inherits the stderr
 /// pipe and can outlive it, so that pipe is read on failure alone.
-async fn pipe_to(cmd: &mut tokio::process::Command, bytes: &[u8], what: &str) -> Result<()> {
+async fn pipe_to(cmd: &mut crate::child::Command, bytes: &[u8], what: &str) -> Result<()> {
     cmd.stdin(Stdio::piped()).stderr(Stdio::piped());
 
     let mut child = cmd.spawn().with_context(|| format!("running {what}"))?;
@@ -1095,7 +1095,7 @@ pub async fn mirror(server: &Server, device: &Device) -> Result<String> {
 
     let serial = serial_of(server, device).await?;
 
-    let mut cmd = tokio::process::Command::new("scrcpy");
+    let mut cmd = crate::child::Command::detached("scrcpy");
 
     // scrcpy runs its own adb, which takes no flag of ours
     if let Some((key, value)) = server.env() {
@@ -1119,7 +1119,6 @@ async fn window(device: &Device) -> Result<String> {
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
-        .kill_on_drop(true)
         .spawn()
         .context("starting the simulator stream")?;
 
@@ -1129,7 +1128,7 @@ async fn window(device: &Device) -> Result<String> {
         .context("the stream gave no stdout")?
         .try_into()?;
 
-    let shown = tokio::process::Command::new("ffplay")
+    let shown = crate::child::Command::new("ffplay")
         .args(viewer(&device.label))
         .stdin(h264)
         .stdout(Stdio::null())
@@ -1690,7 +1689,7 @@ font scale 1.3 (overridden)"
 
     #[tokio::test]
     async fn returns_before_a_forked_grandchild_exits() {
-        let mut cmd = tokio::process::Command::new("sh");
+        let mut cmd = crate::child::Command::new("sh");
         cmd.args(["-c", "cat >/dev/null; sleep 20 & exit 0"]);
 
         let start = std::time::Instant::now();
@@ -1804,7 +1803,7 @@ font scale 1.3 (overridden)"
 
     #[tokio::test]
     async fn reports_the_stderr_of_a_failing_child() {
-        let mut cmd = tokio::process::Command::new("sh");
+        let mut cmd = crate::child::Command::new("sh");
         cmd.args(["-c", "cat >/dev/null; echo boom >&2; exit 1"]);
 
         let err = pipe_to(&mut cmd, b"payload", "wl-copy").await.unwrap_err();

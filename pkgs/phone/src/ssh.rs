@@ -4,9 +4,9 @@ use std::time::Duration;
 
 use anyhow::{anyhow, bail, Context, Result};
 use tokio::io::AsyncBufReadExt;
-use tokio::process::Command;
 
 use crate::calls::{self, Cost};
+use crate::child::Command;
 use crate::discover::sweep;
 use crate::registry::state_dir;
 
@@ -428,6 +428,54 @@ mod tests {
             outcome(b"phone: unknown key: wiggle\nphone-status:1\n"),
             (Status::Code(1), "unknown key: wiggle".to_string())
         );
+    }
+
+    #[tokio::test]
+    async fn a_command_that_times_out_leaves_no_process_behind() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let dir = std::env::temp_dir().join(format!("phone-ssh-{}", std::process::id()));
+        let ssh = dir.join("ssh");
+        let pid = dir.join("pid");
+
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(&ssh, "#!/bin/sh\necho $$ >\"$PID_FILE\"\nexec sleep 60\n").unwrap();
+        std::fs::set_permissions(&ssh, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        let path = format!("{}:{}", dir.display(), std::env::var("PATH").unwrap());
+
+        for mut cmd in [
+            command("nowhere"),
+            Where::On("nowhere".into()).run("true", &[]),
+            Where::Here.run("echo $$ >\"$PID_FILE\"; exec sleep 60", &[]),
+        ] {
+            std::fs::remove_file(&pid).ok();
+            cmd.env("PATH", &path).env("PID_FILE", &pid);
+
+            assert!(output(cmd, Duration::from_secs(1)).await.is_err());
+
+            let left = std::fs::read_to_string(&pid).expect("the command started");
+            let alive = || {
+                std::process::Command::new("sh")
+                    .args(["-c", "kill -0 \"$1\"", "sh", left.trim()])
+                    .stderr(Stdio::null())
+                    .status()
+                    .unwrap()
+                    .success()
+            };
+
+            for _ in 0..40 {
+                if !alive() {
+                    break;
+                }
+
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+
+            assert!(!alive(), "{} outlived its timeout", left.trim());
+        }
+
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     /// A session that never reached the command leaves no status behind, and

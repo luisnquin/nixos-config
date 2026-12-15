@@ -1,7 +1,7 @@
 use std::process::Stdio;
 use std::time::Duration;
 
-use tokio::process::Command;
+use crate::child::Command;
 
 pub const CONNECT_SERVICE: &str = "_adb-tls-connect._tcp";
 pub const PAIRING_SERVICE: &str = "_adb-tls-pairing._tcp";

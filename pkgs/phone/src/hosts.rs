@@ -178,7 +178,7 @@ pub fn aliases() -> Vec<String> {
 pub async fn resolve(alias: &str) -> Option<String> {
     let out = tokio::time::timeout(
         Duration::from_secs(5),
-        tokio::process::Command::new("ssh")
+        crate::child::Command::new("ssh")
             .args(["-G", alias])
             .stdin(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())

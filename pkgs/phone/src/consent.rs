@@ -321,7 +321,7 @@ fn answer(said: Option<&str>, label: String, now: Unix) -> Option<Grant> {
 async fn prompt(summary: String, body: String) -> Option<String> {
     std::env::var_os("WAYLAND_DISPLAY")?;
 
-    let asked = tokio::process::Command::new("notify-send")
+    let asked = crate::child::Command::new("notify-send")
         .args([
             "--app-name=phone-consent",
             "--urgency=critical",
@@ -339,7 +339,6 @@ async fn prompt(summary: String, body: String) -> Option<String> {
         ])
         .stdin(Stdio::null())
         .stderr(Stdio::null())
-        .kill_on_drop(true)
         .output();
 
     let out = tokio::time::timeout(PROMPT, asked).await.ok()?.ok()?;

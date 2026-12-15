@@ -3,9 +3,9 @@ use std::sync::OnceLock;
 use std::time::Duration;
 
 use anyhow::{anyhow, bail, Result};
-use tokio::process::Command;
 
 use crate::calls::{self, Cost};
+use crate::child::Command;
 use crate::cli::Screen;
 use crate::model::{Platform, Transport};
 use crate::recent::Recent;
@@ -226,7 +226,6 @@ pub async fn run(server: &Server, args: &[&str]) -> Result<Output> {
         .args(server.args())
         .args(args)
         .stdin(Stdio::null())
-        .kill_on_drop(true)
         .output()
         .await
         .map_err(|e| anyhow!("running adb: {e}"))?;
@@ -253,7 +252,6 @@ pub async fn run_bytes(server: &Server, args: &[&str]) -> Result<(bool, Vec<u8>)
         .args(server.args())
         .args(args)
         .stdin(Stdio::null())
-        .kill_on_drop(true)
         .stderr(Stdio::null())
         .output()
         .await?;

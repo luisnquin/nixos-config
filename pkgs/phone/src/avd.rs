@@ -279,7 +279,7 @@ pub async fn delete(at: &Where, name: &str) -> Result<()> {
 }
 
 pub async fn in_use(name: &str) -> Result<bool> {
-    let out = tokio::process::Command::new("ps")
+    let out = crate::child::Command::new("ps")
         .args(["-axo", "command="])
         .output()
         .await?;

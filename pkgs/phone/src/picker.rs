@@ -39,7 +39,7 @@ pub async fn pick(views: &[View], prompt: &str) -> Result<usize> {
         })
         .collect();
 
-    let mut child = tokio::process::Command::new("fzf")
+    let mut child = crate::child::Command::new("fzf")
         .args([
             "--delimiter=\t",
             "--with-nth=2..",

@@ -117,7 +117,7 @@ fn check(udid: &str) -> Result<()> {
 /// ssh session, which for a device that is merely off means waiting out the
 /// timeout and then blaming the host — and on a failure that did not hang, an
 /// empty `cat` that read as a screenshot.
-pub fn stream(at: &Where, udid: &str, width: u32) -> Result<tokio::process::Command> {
+pub fn stream(at: &Where, udid: &str, width: u32) -> Result<crate::child::Command> {
     check(udid)?;
 
     Ok(at.run(CALL, &["stream", udid, &width.to_string()]))
@@ -235,7 +235,7 @@ pub async fn install(at: &Where, udid: &str, path: &std::path::Path) -> Result<O
 
             tokio::time::timeout(Duration::from_secs(20), mkdir).await??;
 
-            let scp = tokio::process::Command::new("scp")
+            let scp = crate::child::Command::new("scp")
                 .args(["-q", "-r", "-o", "BatchMode=yes"])
                 .arg(path)
                 .arg(format!("{host}:{remote}"))

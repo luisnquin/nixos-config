@@ -94,7 +94,7 @@ pub fn start_due() -> Result<()> {
     if log.metadata()?.len() > 256 * 1024 {
         log.set_len(0)?;
     }
-    let mut child = tokio::process::Command::new(std::env::current_exe()?);
+    let mut child = crate::child::Command::detached(std::env::current_exe()?);
     child
         .arg("daemon")
         .arg("--once")

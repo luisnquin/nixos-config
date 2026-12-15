@@ -355,12 +355,11 @@ pub async fn push(server: &Server, device: &Device, file: &Path, app: &str, dest
     let size = std::fs::metadata(file).with_context(|| format!("cannot read {}", file.display()))?.len();
     let serial = attached(server, device).await?;
 
-    let mut cmd = tokio::process::Command::from(server.command());
+    let mut cmd = crate::child::Command::from(server.command());
     cmd.args(["-s", &serial, "exec-in", &push_script(app, &dest)])
         .stdin(std::fs::File::open(file)?)
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true);
+        .stderr(Stdio::piped());
 
     let out = tokio::time::timeout(PUSH_TIMEOUT, cmd.output())
         .await

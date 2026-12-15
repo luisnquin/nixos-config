@@ -263,7 +263,7 @@ fn seek(at: f64) -> String {
 }
 
 async fn still(mp4: &Path, at: f64, frame: &Path, shot: &Shot) -> Result<Option<PathBuf>> {
-    let ok = tokio::process::Command::new("ffmpeg")
+    let ok = crate::child::Command::new("ffmpeg")
         .args(["-nostdin", "-v", "error", "-y", "-ss"])
         .arg(seek(at))
         .arg("-i")
@@ -329,7 +329,7 @@ const APART: f64 = 0.15;
 /// stills holding one old screen and three identical new ones, with the
 /// transition in the half second the spacing stepped over.
 async fn changed(mp4: &Path, clip: &Clip, rep: &Reporter) -> Result<Vec<f64>> {
-    let out = tokio::process::Command::new("ffmpeg")
+    let out = crate::child::Command::new("ffmpeg")
         .args(["-nostdin", "-v", "info", "-i"])
         .arg(mp4)
         // `scene` is how much of the picture differs from the frame before it;
@@ -506,7 +506,7 @@ async fn probe(mp4: &Path) -> Result<Clip> {
 }
 
 async fn ffprobe(mp4: &Path, entries: &[&str]) -> Result<String> {
-    let out = tokio::process::Command::new("ffprobe")
+    let out = crate::child::Command::new("ffprobe")
         .args(["-v", "error", "-select_streams", "v:0"])
         .args(entries)
         .args(["-of", "csv=p=0"])

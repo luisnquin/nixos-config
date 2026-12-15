@@ -3,8 +3,8 @@ use std::time::Duration;
 
 use anyhow::{bail, Result};
 use serde::Deserialize;
-use tokio::process::Command;
 
+use crate::child::Command;
 use crate::model::Unix;
 
 #[derive(Clone, Debug)]

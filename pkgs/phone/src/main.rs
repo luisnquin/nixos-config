@@ -37,6 +37,7 @@ mod answer;
 mod apps;
 mod avd;
 mod calls;
+mod child;
 mod cli;
 mod config;
 mod connect;
@@ -753,7 +754,7 @@ async fn run_cmd(reg: &mut Registry, want: Option<String>, command: Vec<String>)
 
     let _beat = lease::heartbeat(&view);
     let (program, args) = command.split_first().expect("clap requires a command");
-    let status = tokio::process::Command::new(program)
+    let status = crate::child::Command::new(program)
         .args(args)
         .envs(view.server.child_env(serial))
         .status()
