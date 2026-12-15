@@ -127,7 +127,7 @@ in {
         "type" = "command";
         "command" = "upgraded statusline ${lib.escapeShellArg (lib.getExe pkgs.cccstatusline)}";
         "padding" = 0;
-        "refreshInterval" = 15;
+        "refreshInterval" = 5;
       };
 
       permissions = kit.mkAgentPermissions "claude" {};
