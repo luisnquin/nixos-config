@@ -189,8 +189,6 @@ in {
           delay_seconds = 1;
         };
 
-        # No marker comments here, so radar reads these as foreign and never
-        # rewrites the Nix-owned config.toml.
         inherit sidebar;
 
         tab_bar_right_separator = " · ";
@@ -277,11 +275,6 @@ in {
         '(?i)\bfrom clipboard[\s│┃]*$',
       ]
     '';
-
-  xdg.configFile."herdr/plugins/config/hhdebb.herdr-radar/config.toml".text = ''
-    variant = "font"
-    follow_appearance = false
-  '';
 
   xdg.dataFile.fonts = {
     source = "${pkgs.herdr-radar}/share/fonts/truetype";

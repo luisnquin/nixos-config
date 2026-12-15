@@ -9,6 +9,7 @@ pkgs:
   drift = pkgs.callPackage ./drift {};
   heft = pkgs.callPackage ./heft {};
   herdr-autoname = pkgs.callPackage ./herdr-autoname {};
+  herdr-radar = pkgs.callPackage ./herdr-radar {};
   herdr-recall = pkgs.callPackage ./herdr-recall {};
   herdr-tmux-bridge = pkgs.callPackage ./herdr-tmux-bridge {};
   herdr-turn = pkgs.callPackage ./herdr-turn {};

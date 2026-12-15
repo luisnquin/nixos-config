@@ -1,0 +1,13 @@
+id = "hhdebb.herdr-radar"
+name = "Herdr Radar"
+version = "2.0.0"
+min_herdr_version = "0.9.0"
+description = "groups agents by project, orders them by activity and marks who is working or waiting"
+platforms = ["linux", "macos"]
+
+[[startup]]
+command = ["bin/herdr-radar"]
+
+[[events]]
+on = "pane.agent_detected"
+command = ["bin/herdr-radar"]
