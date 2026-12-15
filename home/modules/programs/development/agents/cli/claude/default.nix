@@ -7,6 +7,7 @@
 }: let
   kit = mkAgentKit {};
   sources = builtins.mapAttrs (_: pkgs.fetchFromGitHub) (lib.importJSON ./plugins-sources.json);
+
   chatClean = pkgs.applyPatches {
     name = "chat-clean";
     src = sources.chat-clean;
@@ -46,18 +47,6 @@ in {
       claudeMod phone ${pkgs.phone.claudePlugin}
       claudeMod chat-clean ${chatClean}
     '';
-
-  xdg.configFile."ccstatusline/settings.json" = let
-    settingsJson = builtins.fromJSON (builtins.readFile ./ccstatusline-settings.json);
-  in {
-    text = builtins.toJSON (settingsJson
-      // {
-        installation = {
-          method = "pinned";
-          installedVersion = pkgs.llm-agents.ccstatusline.version;
-        };
-      });
-  };
 
   programs.claude-code = {
     enable = true;
@@ -136,7 +125,7 @@ in {
 
       statusLine = {
         "type" = "command";
-        "command" = "upgraded statusline ${lib.escapeShellArg (lib.getExe pkgs.llm-agents.ccstatusline)}";
+        "command" = "upgraded statusline ${lib.escapeShellArg (lib.getExe pkgs.cccstatusline)}";
         "padding" = 0;
         "refreshInterval" = 15;
       };

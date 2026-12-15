@@ -3,6 +3,7 @@
 # vendored in-tree; ./third-party holds derivations over fetched upstreams.
 pkgs:
 {
+  cccstatusline = pkgs.callPackage ./cccstatusline {};
   ee-workbench = pkgs.callPackage ./ee-workbench {};
   pile = pkgs.callPackage ./pile {};
   drift = pkgs.callPackage ./drift {};

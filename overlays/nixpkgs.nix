@@ -63,31 +63,9 @@
         '';
     });
 
-    # A single layout truncates on a phone-sized terminal. The patch teaches
-    # settings.json a `widthProfiles` list, picked against the detected width.
-    ccstatusline = prev.llm-agents.ccstatusline.overrideAttrs (old: {
-      patches =
-        (old.patches or [])
-        ++ [
-          ./patches/ccstatusline/responsive-width-profiles.patch
-        ];
-
-      # Upstream installs only the entry point straight out of $src, which both
-      # steps over the patched copy and drops the chunks it imports.
-      installPhase = ''
-        runHook preInstall
-        mkdir -p $out/lib $out/bin
-        cp -r dist $out/lib/ccstatusline
-        chmod +x $out/lib/ccstatusline/ccstatusline.js
-        patchShebangs $out/lib/ccstatusline/ccstatusline.js
-        ln -s $out/lib/ccstatusline/ccstatusline.js $out/bin/ccstatusline
-        runHook postInstall
-      '';
-    });
-
     freebuff = prev.callPackage ../pkgs/third-party/freebuff {};
 
-    llm-agents = prev.llm-agents // {inherit codex ccstatusline freebuff;};
+    llm-agents = prev.llm-agents // {inherit codex freebuff;};
   })
   (_final: prev: {
     mako = prev.mako.overrideAttrs (old: {
