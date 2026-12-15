@@ -1,9 +1,11 @@
 {
   coreutils,
   lib,
+  procps,
   runCommand,
   rustPlatform,
 }: let
+  sshSignal = 11;
   package = rustPlatform.buildRustPackage {
     pname = "barfeed";
     version = "0.1.0";
@@ -21,7 +23,9 @@
 
     postPatch = ''
       substituteInPlace src/main.rs \
-        --replace-fail '@who@' '${lib.getExe' coreutils "who"}'
+        --replace-fail '@who@' '${lib.getExe' coreutils "who"}' \
+        --replace-fail '@pkill@' '${lib.getExe' procps "pkill"}' \
+        --replace-fail '@signal@' '${toString sshSignal}'
     '';
 
     meta = {
@@ -44,9 +48,8 @@ in
       (old.passthru or {})
       // {
         battery = mkTool "waybar-battery";
-        sshSolo = mkTool "waybar-ssh-solo";
-        sshIn = mkTool "waybar-ssh-in";
-        sshOut = mkTool "waybar-ssh-out";
+        ssh = mkTool "waybar-ssh";
+        inherit sshSignal;
         tailscale = mkTool "waybar-tailscale";
       };
   })

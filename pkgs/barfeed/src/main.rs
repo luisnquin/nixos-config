@@ -13,6 +13,8 @@ use std::time::Duration;
 
 const TAILSCALE_SOCKET: &str = "/run/tailscale/tailscaled.sock";
 const WHO: &str = "@who@";
+const PKILL: &str = "@pkill@";
+const SSH_SIGNAL: &str = "@signal@";
 const SSHD_CONFIG: &str = "/etc/ssh/sshd_config";
 const NET_TCP: &str = "/proc/net/tcp";
 const NET_TCP6: &str = "/proc/net/tcp6";
@@ -29,14 +31,12 @@ fn main() -> ExitCode {
 
     let command = match invoked_as {
         "waybar-battery" => "battery".to_owned(),
-        "waybar-ssh-solo" => "ssh-solo".to_owned(),
-        "waybar-ssh-in" => "ssh-in".to_owned(),
-        "waybar-ssh-out" => "ssh-out".to_owned(),
+        "waybar-ssh" => "ssh".to_owned(),
         "waybar-tailscale" => "tailscale".to_owned(),
         _ => match args.next() {
             Some(command) => command,
             None => {
-                eprintln!("usage: barfeed <battery|ssh-solo|ssh-in|ssh-out|tailscale>");
+                eprintln!("usage: barfeed <battery|ssh|tailscale>");
                 return ExitCode::FAILURE;
             }
         },
@@ -44,18 +44,7 @@ fn main() -> ExitCode {
 
     match command.as_str() {
         "battery" => battery(args),
-        "ssh-solo" => {
-            ssh_solo();
-            ExitCode::SUCCESS
-        }
-        "ssh-in" => {
-            ssh_in();
-            ExitCode::SUCCESS
-        }
-        "ssh-out" => {
-            ssh_out();
-            ExitCode::SUCCESS
-        }
+        "ssh" => ssh(),
         "tailscale" => tailscale(args),
         _ => {
             eprintln!("unknown waytool: {command}");
@@ -87,7 +76,7 @@ fn battery(mut args: impl Iterator<Item = String>) -> ExitCode {
 
     let Some((capacity, status, online)) = battery_state(Path::new("/sys/class/power_supply"))
     else {
-        print_json(json!({"text": "?", "tooltip": "No battery", "class": "missing"}));
+        print_json(&json!({"text": "?", "tooltip": "No battery", "class": "missing"}));
         return ExitCode::SUCCESS;
     };
 
@@ -99,7 +88,7 @@ fn battery(mut args: impl Iterator<Item = String>) -> ExitCode {
         classes.push("charging".to_owned());
     }
 
-    print_json(json!({
+    print_json(&json!({
         "text": format!("<span size=\"7.5pt\">{capacity}%</span>"),
         "tooltip": format!("{capacity}% · {status}"),
         "class": classes,
@@ -146,65 +135,111 @@ fn battery_class(capacity: u8, warning: u8, critical: u8) -> &'static str {
     }
 }
 
+const SSH_POLL: Duration = Duration::from_secs(2);
+const LOGIN_REFRESH_TICKS: u32 = 5;
+
+fn ssh() -> ExitCode {
+    let Some(runtime) = env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from) else {
+        eprintln!("XDG_RUNTIME_DIR is not set");
+        return ExitCode::FAILURE;
+    };
+
+    let mut logins = String::new();
+    let mut seen = Vec::new();
+    let mut login_age = 0;
+    let mut published: Option<SshFeeds> = None;
+    let mut tick = 0u32;
+
+    loop {
+        let scan = Scan::take();
+        let inbound = scan.inbound();
+        let identity = inbound.identity();
+        if identity != seen || login_age >= LOGIN_REFRESH_TICKS {
+            logins = if inbound.is_empty() {
+                String::new()
+            } else {
+                who_output()
+            };
+            seen = identity;
+            login_age = 0;
+        }
+        login_age += 1;
+
+        let feeds = ssh_feeds(&inbound.sessions(&logins), &scan.outbound());
+        // Waybar drops a signal that lands before the stacked modules exist, so
+        // the second tick repeats the first.
+        if tick < 2 || published.as_ref() != Some(&feeds) {
+            publish(&runtime, &feeds);
+            published = Some(feeds);
+        }
+        tick = tick.saturating_add(1);
+        thread::sleep(SSH_POLL);
+    }
+}
+
+fn publish(runtime: &Path, feeds: &SshFeeds) {
+    for (name, feed) in [("in", &feeds.inbound), ("out", &feeds.outbound)] {
+        let path = runtime.join(format!("waybar-ssh-{name}.json"));
+        if let Err(error) = fs::write(&path, feed.to_string()) {
+            eprintln!("failed to write {}: {error}", path.display());
+        }
+    }
+    refresh_waybar();
+    print_json(&feeds.solo);
+}
+
+fn refresh_waybar() {
+    if let Err(error) = Command::new(PKILL)
+        .args([
+            &format!("-RTMIN+{SSH_SIGNAL}"),
+            "-x",
+            "waybar|\\.waybar-wrapped",
+        ])
+        .status()
+    {
+        eprintln!("failed to signal waybar: {error}");
+    }
+}
+
+#[derive(PartialEq)]
+struct SshFeeds {
+    solo: Value,
+    inbound: Value,
+    outbound: Value,
+}
+
 // Three modules cover two layouts. A single direction is a sibling of the
 // stacked column rather than its lone survivor: GTK packs an only child at the
 // top of a vertical box, so it would never sit on the bar's centre line.
-// Whichever layout is not in use prints nothing and hide-empty-text drops it.
-fn ssh_solo() {
-    let scan = Scan::take();
-    let inbound = scan.inbound();
-    let outbound = scan.outbound();
-    if !inbound.is_empty() && !outbound.is_empty() {
-        print_json(json!({"text": ""}));
-        return;
-    }
-
-    if !outbound.is_empty() {
-        print_json(json!({
+// Whichever layout is not in use carries no text and hide-empty-text drops it.
+fn ssh_feeds(inbound: &[Session], outbound: &[Session]) -> SshFeeds {
+    let hidden = || json!({"text": ""});
+    let incoming = |class: &str| {
+        json!({
+            "text": inbound.len().to_string(),
+            "class": class,
+            "tooltip": tooltip("inbound", inbound),
+        })
+    };
+    let outgoing = || {
+        json!({
             "text": outbound.len().to_string(),
             "class": "out",
-            "tooltip": tooltip("outbound", &outbound),
-        }));
-        return;
+            "tooltip": tooltip("outbound", outbound),
+        })
+    };
+
+    let (solo, stacked_in, stacked_out) = match (inbound.is_empty(), outbound.is_empty()) {
+        (false, false) => (hidden(), incoming("in"), outgoing()),
+        (true, false) => (outgoing(), hidden(), hidden()),
+        (false, true) => (incoming("in"), hidden(), hidden()),
+        (true, true) => (incoming("idle"), hidden(), hidden()),
+    };
+    SshFeeds {
+        solo,
+        inbound: stacked_in,
+        outbound: stacked_out,
     }
-
-    let count = inbound.len();
-    print_json(json!({
-        "text": count.to_string(),
-        "class": if count > 0 { "in" } else { "idle" },
-        "tooltip": tooltip("inbound", &inbound.sessions()),
-    }));
-}
-
-fn ssh_in() {
-    let scan = Scan::take();
-    let inbound = scan.inbound();
-    if inbound.is_empty() || scan.outbound().is_empty() {
-        print_json(json!({"text": ""}));
-        return;
-    }
-
-    let count = inbound.len();
-    print_json(json!({
-        "text": count.to_string(),
-        "class": "in",
-        "tooltip": tooltip("inbound", &inbound.sessions()),
-    }));
-}
-
-fn ssh_out() {
-    let scan = Scan::take();
-    let outbound = scan.outbound();
-    if outbound.is_empty() || scan.inbound().is_empty() {
-        print_json(json!({"text": ""}));
-        return;
-    }
-
-    print_json(json!({
-        "text": outbound.len().to_string(),
-        "class": "out",
-        "tooltip": tooltip("outbound", &outbound),
-    }));
 }
 
 struct Session {
@@ -261,33 +296,28 @@ impl Scan {
     }
 }
 
-// Counting an inbound session needs neither a fork nor a label, so `who` stays
-// unspawned until a caller actually renders the tooltip.
 struct Inbound<'a> {
     servers: Vec<&'a Process>,
     sockets: Vec<&'a Connection>,
 }
 
 impl Inbound<'_> {
-    fn len(&self) -> usize {
-        self.servers.len() + self.sockets.len()
-    }
-
     fn is_empty(&self) -> bool {
-        self.len() == 0
+        self.servers.is_empty() && self.sockets.is_empty()
     }
 
-    fn sessions(self) -> Vec<Session> {
-        if self.is_empty() {
-            return Vec::new();
-        }
+    fn identity(&self) -> Vec<u64> {
+        let servers = self.servers.iter().map(|process| u64::from(process.pid));
+        let sockets = self.sockets.iter().map(|connection| connection.inode);
+        servers.chain(sockets).collect()
+    }
 
-        let mut logins: Vec<Option<Login>> =
-            who_entries(&who_output()).into_iter().map(Some).collect();
+    fn sessions(&self, who: &str) -> Vec<Session> {
+        let mut logins: Vec<Option<Login>> = who_entries(who).into_iter().map(Some).collect();
 
         let mosh: Vec<Session> = self
             .servers
-            .into_iter()
+            .iter()
             .map(|process| {
                 let login = take_login(&mut logins, |login| {
                     mosh_pid(&login.host) == Some(process.pid)
@@ -305,7 +335,7 @@ impl Inbound<'_> {
 
         let mut sessions: Vec<Session> = self
             .sockets
-            .into_iter()
+            .iter()
             .map(|connection| Session {
                 kind: "ssh",
                 label: claim_login(&mut logins, |login| {
@@ -672,14 +702,14 @@ fn parse_tailscale_response(response: &[u8]) -> Result<(usize, usize), String> {
 }
 
 fn connected_tailscale(online: usize, total: usize) {
-    print_json(json!({
+    print_json(&json!({
         "text": format!("\u{e9ff} {online}/{total}"),
         "tooltip": format!("{online}/{total}"),
     }));
 }
 
 fn disconnected_tailscale() {
-    print_json(json!({"text": "\u{e9ff} off", "class": "disconnected"}));
+    print_json(&json!({"text": "\u{e9ff} off", "class": "disconnected"}));
 }
 
 fn read_comm(path: &Path) -> Option<String> {
@@ -695,7 +725,7 @@ fn read_trimmed(path: impl AsRef<Path>) -> Option<String> {
         .map(|value| value.trim().to_owned())
 }
 
-fn print_json(value: Value) {
+fn print_json(value: &Value) {
     let stdout = io::stdout();
     let mut output = stdout.lock();
     if let Err(error) = writeln!(output, "{value}").and_then(|()| output.flush()) {
@@ -710,8 +740,8 @@ fn print_json(value: Value) {
 mod tests {
     use super::{
         battery_class, battery_fill, decode_address, host_address, mosh_client_peer, mosh_pid,
-        parse_connections, parse_tailscale_response, ssh_login_matches, ssh_target, sshd_ports,
-        who_entries, DEFAULT_SSH_PORT,
+        parse_connections, parse_tailscale_response, ssh_feeds, ssh_login_matches, ssh_target,
+        sshd_ports, who_entries, Session, DEFAULT_SSH_PORT,
     };
 
     const TCP_TABLE: &str = concat!(
@@ -813,6 +843,27 @@ mod tests {
             mosh_client_peer(&arguments).as_deref(),
             Some("100.64.0.30:60001")
         );
+    }
+
+    #[test]
+    fn only_one_ssh_layout_carries_text() {
+        let session = || {
+            vec![Session {
+                kind: "ssh",
+                peer: "100.64.0.20".to_owned(),
+                label: None,
+            }]
+        };
+        let texts = |inbound: &[Session], outbound: &[Session]| {
+            let feeds = ssh_feeds(inbound, outbound);
+            [feeds.solo, feeds.inbound, feeds.outbound]
+                .map(|feed| feed["text"].as_str().unwrap().to_owned())
+        };
+        assert_eq!(texts(&[], &[]), ["0", "", ""]);
+        assert_eq!(texts(&session(), &[]), ["1", "", ""]);
+        assert_eq!(texts(&[], &session()), ["1", "", ""]);
+        assert_eq!(texts(&session(), &session()), ["", "1", "1"]);
+        assert_eq!(ssh_feeds(&[], &session()).solo["class"], "out");
     }
 
     #[test]

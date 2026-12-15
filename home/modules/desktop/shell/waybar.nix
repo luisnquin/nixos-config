@@ -67,28 +67,30 @@
           };
 
           "custom/ssh-solo" = {
-            exec = "${lib.getExe pkgs.barfeed.sshSolo}";
+            exec = "${lib.getExe pkgs.barfeed.ssh}";
             return-type = "json";
             escape = false;
-            interval = 2;
+            restart-interval = 5;
             tooltip = true;
             hide-empty-text = true;
           };
 
           "custom/ssh-in" = {
-            exec = "${lib.getExe pkgs.barfeed.sshIn}";
+            exec = "cat $XDG_RUNTIME_DIR/waybar-ssh-in.json";
             return-type = "json";
             escape = false;
-            interval = 2;
+            interval = "once";
+            signal = pkgs.barfeed.sshSignal;
             tooltip = true;
             hide-empty-text = true;
           };
 
           "custom/ssh-out" = {
-            exec = "${lib.getExe pkgs.barfeed.sshOut}";
+            exec = "cat $XDG_RUNTIME_DIR/waybar-ssh-out.json";
             return-type = "json";
             escape = false;
-            interval = 2;
+            interval = "once";
+            signal = pkgs.barfeed.sshSignal;
             tooltip = true;
             hide-empty-text = true;
           };
