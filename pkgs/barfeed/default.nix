@@ -49,6 +49,8 @@ in
       // {
         battery = mkTool "waybar-battery";
         ssh = mkTool "waybar-ssh";
+        sshIn = mkTool "waybar-ssh-in";
+        sshOut = mkTool "waybar-ssh-out";
         inherit sshSignal;
         tailscale = mkTool "waybar-tailscale";
       };

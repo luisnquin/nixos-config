@@ -76,7 +76,7 @@
           };
 
           "custom/ssh-in" = {
-            exec = "cat $XDG_RUNTIME_DIR/waybar-ssh-in.json";
+            exec = lib.getExe pkgs.barfeed.sshIn;
             return-type = "json";
             escape = false;
             interval = "once";
@@ -86,7 +86,7 @@
           };
 
           "custom/ssh-out" = {
-            exec = "cat $XDG_RUNTIME_DIR/waybar-ssh-out.json";
+            exec = lib.getExe pkgs.barfeed.sshOut;
             return-type = "json";
             escape = false;
             interval = "once";

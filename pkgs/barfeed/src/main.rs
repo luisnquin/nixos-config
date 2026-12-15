@@ -32,11 +32,13 @@ fn main() -> ExitCode {
     let command = match invoked_as {
         "waybar-battery" => "battery".to_owned(),
         "waybar-ssh" => "ssh".to_owned(),
+        "waybar-ssh-in" => "ssh-in".to_owned(),
+        "waybar-ssh-out" => "ssh-out".to_owned(),
         "waybar-tailscale" => "tailscale".to_owned(),
         _ => match args.next() {
             Some(command) => command,
             None => {
-                eprintln!("usage: barfeed <battery|ssh|tailscale>");
+                eprintln!("usage: barfeed <battery|ssh|ssh-in|ssh-out|tailscale>");
                 return ExitCode::FAILURE;
             }
         },
@@ -45,6 +47,8 @@ fn main() -> ExitCode {
     match command.as_str() {
         "battery" => battery(args),
         "ssh" => ssh(),
+        "ssh-in" => print_feed(INBOUND),
+        "ssh-out" => print_feed(OUTBOUND),
         "tailscale" => tailscale(args),
         _ => {
             eprintln!("unknown waytool: {command}");
@@ -137,10 +141,36 @@ fn battery_class(capacity: u8, warning: u8, critical: u8) -> &'static str {
 
 const SSH_POLL: Duration = Duration::from_secs(2);
 const LOGIN_REFRESH_TICKS: u32 = 5;
+const INBOUND: &str = "in";
+const OUTBOUND: &str = "out";
+
+fn feed_path(direction: &str) -> Option<PathBuf> {
+    let Some(runtime) = env::var_os("XDG_RUNTIME_DIR") else {
+        eprintln!("XDG_RUNTIME_DIR is not set");
+        return None;
+    };
+    Some(Path::new(&runtime).join(format!("waybar-ssh-{direction}.json")))
+}
+
+fn print_feed(direction: &str) -> ExitCode {
+    let Some(path) = feed_path(direction) else {
+        return ExitCode::FAILURE;
+    };
+    match fs::read_to_string(&path) {
+        Ok(feed) => {
+            println!("{feed}");
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("failed to read {}: {error}", path.display());
+            ExitCode::FAILURE
+        }
+    }
+}
 
 fn ssh() -> ExitCode {
-    let Some(runtime) = env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from) else {
-        eprintln!("XDG_RUNTIME_DIR is not set");
+    let (Some(inbound_path), Some(outbound_path)) = (feed_path(INBOUND), feed_path(OUTBOUND))
+    else {
         return ExitCode::FAILURE;
     };
 
@@ -169,7 +199,10 @@ fn ssh() -> ExitCode {
         // Waybar drops a signal that lands before the stacked modules exist, so
         // the second tick repeats the first.
         if tick < 2 || published.as_ref() != Some(&feeds) {
-            publish(&runtime, &feeds);
+            write_feed(&inbound_path, &feeds.inbound);
+            write_feed(&outbound_path, &feeds.outbound);
+            refresh_waybar();
+            print_json(&feeds.solo);
             published = Some(feeds);
         }
         tick = tick.saturating_add(1);
@@ -177,15 +210,10 @@ fn ssh() -> ExitCode {
     }
 }
 
-fn publish(runtime: &Path, feeds: &SshFeeds) {
-    for (name, feed) in [("in", &feeds.inbound), ("out", &feeds.outbound)] {
-        let path = runtime.join(format!("waybar-ssh-{name}.json"));
-        if let Err(error) = fs::write(&path, feed.to_string()) {
-            eprintln!("failed to write {}: {error}", path.display());
-        }
+fn write_feed(path: &Path, feed: &Value) {
+    if let Err(error) = fs::write(path, feed.to_string()) {
+        eprintln!("failed to write {}: {error}", path.display());
     }
-    refresh_waybar();
-    print_json(&feeds.solo);
 }
 
 fn refresh_waybar() {
