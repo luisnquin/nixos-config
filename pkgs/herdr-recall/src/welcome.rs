@@ -8,14 +8,13 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 use ratatui::Frame;
 
-const GROUP: usize = 3;
 const MAX_WIDTH: u16 = 72;
 
 const TEXT: Color = Color::Rgb(0xe0, 0xde, 0xf4);
 const SUBTLE: Color = Color::Rgb(0x90, 0x8c, 0xaa);
 const MUTED: Color = Color::Rgb(0x6e, 0x6a, 0x86);
 const LOVE: Color = Color::Rgb(0xeb, 0x6f, 0x92);
-const GROUP_COLORS: [Color; 4] = [
+const SPACE_COLORS: [Color; 4] = [
     Color::Rgb(0x9c, 0xcf, 0xd8),
     Color::Rgb(0xc4, 0xa7, 0xe7),
     Color::Rgb(0xeb, 0xbc, 0xba),
@@ -58,8 +57,8 @@ pub struct Screen {
 
 pub const START: Screen = Screen {
     title: "Welcome back.",
-    subtitle: "Enter starts the groups with a thick bar; the rest stay typed.",
-    enter: "start the thick-bar groups",
+    subtitle: "Enter starts the spaces with a thick bar; the rest stay typed.",
+    enter: "start the thick-bar spaces",
     esc: "leave them all typed",
     marks: true,
 };
@@ -72,10 +71,9 @@ pub const PARK: Screen = Screen {
     marks: false,
 };
 
-pub fn run(spaces: &[Space], screen: &Screen) -> io::Result<Option<Vec<usize>>> {
-    let groups = spaces.len().div_ceil(GROUP);
+pub fn run(spaces: &[Space], screen: &Screen, premarked: bool) -> io::Result<Option<Vec<usize>>> {
     let mut cursor = 0;
-    let mut marked = vec![false; groups];
+    let mut marked = vec![premarked; spaces.len()];
     let mut terminal = ratatui::init();
     let result = (|| -> io::Result<Option<Vec<usize>>> {
         loop {
@@ -90,13 +88,10 @@ pub fn run(spaces: &[Space], screen: &Screen) -> io::Result<Option<Vec<usize>>> 
             match key.code {
                 KeyCode::Esc | KeyCode::Char('q') => return Ok(None),
                 KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => return Ok(None),
-                KeyCode::Down | KeyCode::Char('j') => cursor = (cursor + 1).min(groups - 1),
+                KeyCode::Down | KeyCode::Char('j') => cursor = (cursor + 1).min(spaces.len() - 1),
                 KeyCode::Up | KeyCode::Char('k') => cursor = cursor.saturating_sub(1),
                 KeyCode::Char(' ') => marked[cursor] = !marked[cursor],
-                KeyCode::Enter => {
-                    let picked = starting(&marked, cursor, screen).into_iter();
-                    return Ok(Some(picked.flat_map(|group| group * GROUP..((group + 1) * GROUP).min(spaces.len())).collect()));
-                }
+                KeyCode::Enter => return Ok(Some(starting(&marked, cursor, screen))),
                 _ => continue,
             }
         }
@@ -109,7 +104,7 @@ fn starting(marked: &[bool], cursor: usize, screen: &Screen) -> Vec<usize> {
     if !screen.marks {
         return (0..marked.len()).collect();
     }
-    let picked: Vec<usize> = (0..marked.len()).filter(|&group| marked[group]).collect();
+    let picked: Vec<usize> = (0..marked.len()).filter(|&space| marked[space]).collect();
     if picked.is_empty() { vec![cursor] } else { picked }
 }
 
@@ -124,19 +119,15 @@ fn draw(frame: &mut Frame, spaces: &[Space], cursor: usize, starting: &[usize], 
 
     let mut lines: Vec<Line> = Vec::new();
     let mut selected_end = 0;
-    for (index, chunk) in spaces.chunks(GROUP).enumerate() {
-        let color = GROUP_COLORS[index % GROUP_COLORS.len()];
+    for (index, space) in spaces.iter().enumerate() {
+        let color = SPACE_COLORS[index % SPACE_COLORS.len()];
         let selected = index == cursor;
         let bar = Span::raw(if starting.contains(&index) { "▌ " } else { "│ " }).fg(color);
-        for space in chunk {
-            space_lines(&mut lines, space, &bar, color, selected, width);
-        }
+        space_lines(&mut lines, space, &bar, color, selected, width);
         if selected {
             selected_end = lines.len();
         }
-        lines.push(Line::default());
     }
-    lines.pop();
 
     let show_logo = area.height as usize >= LOGO.len() + 1 + 3 + lines.len() + 4;
     let [logo, question, list, footer] = Layout::vertical([
@@ -169,7 +160,7 @@ fn draw(frame: &mut Frame, spaces: &[Space], cursor: usize, starting: &[usize], 
         Line::default(),
         Line::from([key("enter", screen.enter), key("↑↓", "move")].concat()),
         if screen.marks {
-            Line::from([key("space", "mark or unmark a group"), key("esc", screen.esc)].concat())
+            Line::from([key("space", "mark or unmark a space"), key("esc", screen.esc)].concat())
         } else {
             Line::from(key("esc", screen.esc))
         },
@@ -209,7 +200,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn enter_starts_marked_groups_else_the_cursor() {
+    fn enter_starts_marked_spaces_else_the_cursor() {
         assert_eq!(starting(&[false, false, false], 1, &START), vec![1]);
         assert_eq!(starting(&[true, false, true], 1, &START), vec![0, 2]);
         assert_eq!(starting(&[false, false], 1, &PARK), vec![0, 1]);
