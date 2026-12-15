@@ -65,7 +65,10 @@ in {
     }
   '';
 
-  services.watt.enable = host.isLaptop;
+  services.watt = {
+    enable = host.isLaptop;
+    extraFlags = ["--quiet"];
+  };
 
   services.logind.settings.Login.HandleLidSwitch = "ignore";
   services.logind.settings.Login.HandleLidSwitchExternalPower = "ignore";
