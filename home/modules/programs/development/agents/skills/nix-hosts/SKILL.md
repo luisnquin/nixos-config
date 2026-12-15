@@ -1,6 +1,6 @@
 ---
 name: nix-hosts
-description: The user's Nix repos and hosts (nyx, chimera, rose), how each deploys and what breaks. Read with nix-layout, nix-rebuild or nix-upgrade.
+description: The user's Nix repos and hosts (nyx, chimera, rose), how each deploys and what breaks. Read with nix-layout, nix-rebuild, nix-upgrade or cleanup-disk.
 ---
 
 # Nix hosts
@@ -40,7 +40,6 @@ Never build its aarch64 closure on nyx.
 
 ## rose
 
-- `ssh rose <cmd>` always exits 0 (Tailscale SSH): read an in-band status.
 - Builds from `~/.dotfiles` on rose, a mirror of darwin-config. lsyncd rarely runs:
   ```sh
   pgrep lsyncd || rsync -az --delete --no-owner --no-group \
@@ -56,7 +55,29 @@ Never build its aarch64 closure on nyx.
   ```
 - Switch with `darwin-rebuild switch --flake .#rose`, detached. A changed
   tailscaled plist drops rose off the network: the user switches at the console.
-- Low disk: `sudo roomy-gc`.
+
+## Disk
+
+Read with cleanup-disk. `all` means nyx, rose and chimera. Skip rose-rex,
+thompson, ori0n and phones unless named.
+
+- nyx: `/nix`, `/home` and `/tmp` share the disk at `/persist`. `heft` runs
+  hourly (`heft report`, `heft diff`). Its `unreachable` figure is wrong: it said
+  147G when GC could free 6G. Measure with the cleanup-disk snippet.
+  - Usual wins: `~/.local/share/target`, `~/.gradle/caches`, `~/.cache/*-target`.
+  - Emulators run on rose only, so AVDs and system images here are dead weight.
+    Gradle still uses the SDK.
+  - Keep `/persist/tmp/nix-builds` and `~/.local/state/dandelion/gcroots`.
+  - Not `nyx clean`: it drops all rollback, docker volumes and every project's
+    build output. Persisting less of `/home` was measured and rejected.
+- rose: `roomy-cleanup` acts under 40G free on either disk; logs in
+  `~/Library/Logs/roomy-cleanup.log` and `/var/log/roomy-gc.log`. For the store use
+  `sudo roomy-gc`; plain GC aborts on dead `.app` bundles.
+  - Caches and projects are on `/ext` (USB), so clearing them does not help the
+    internal disk. DerivedData: `/ext/cache/xcode/derived-data`.
+  - `~/android-staged`, `~/Projects`, `~/squad` and `~/qa` lead to `/ext`.
+  - Check devices with `phone` before touching simulators or the base AVD.
+- chimera: `nix-gc` daily, 10% used. Nothing to do.
 
 ## Upgrades
 

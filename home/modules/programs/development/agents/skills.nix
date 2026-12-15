@@ -97,8 +97,8 @@ in {
           src = pkgs.fetchFromGitHub {
             owner = "0xc000022070";
             repo = "skills";
-            rev = "9316b30936ece0ca6e0e667d0bc253b158f8d2a0";
-            sha256 = "sha256-lKi4UPQivmtnyhhKm7zDILRxnHvaWZAt+BvK577aH/s=";
+            rev = "bbf2bc9443d4d0d57af12d32f6fb1e65d8acfd81";
+            sha256 = "sha256-axKPOYeYURtDXGsunuAwN6qDBwR7/3VKaoU+aTBrqcg=";
           };
         } {
           plugins = [
@@ -117,6 +117,7 @@ in {
             "nix-upgrade"
             "nix-infra"
             "optimize-deps"
+            "cleanup-disk"
           ];
         })
 
