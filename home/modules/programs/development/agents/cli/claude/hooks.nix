@@ -181,10 +181,10 @@ in {
           matcher = "Read";
           commands = ["${redactSecrets} --read-hook"];
         })
-        # Injects codebase-memory-mcp graph context into Grep/Glob calls.
+        # Injects codebase-memory-mcp graph context into search calls.
         # Never blocks: forced exit 0 even when the project is unindexed.
         (kit.mkCmdEntry {
-          matcher = "Grep|Glob";
+          matcher = "Bash|Grep|Glob";
           commands = ["${cbm} hook-augment 2>/dev/null || true"];
         })
       ];

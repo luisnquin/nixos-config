@@ -58,6 +58,8 @@ in {
     ];
   };
 
+  systemd.user.services.mcp-gateway.Service.ExecStartPre = "-${lib.getExe pkgs.codebase-memory-mcp} config set auto_index true";
+
   programs.mcp = {
     enable = true;
     servers = {

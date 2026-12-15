@@ -247,8 +247,26 @@
       vendorHash = "sha256-NCb6McDN52eo4QAeLyMTg7U7pNPeX91yy85LGv9sNJA=";
     });
   })
+  (_final: prev: {
+    codebase-memory-mcp = prev.codebase-memory-mcp.overrideAttrs (finalAttrs: _old: {
+      version = "0.13.0";
+      src = prev.fetchFromGitHub {
+        owner = "DeusData";
+        repo = "codebase-memory-mcp";
+        tag = "v0.13.0";
+        hash = "sha256-6CSD2sSnqUklUjlt4/u3oY30Dlm+H9P3w+xPY7FIiZQ=";
+      };
+      patches = [./patches/codebase-memory-mcp/remove-install-update.patch];
+      npmDeps = prev.fetchNpmDeps {
+        inherit (finalAttrs) src;
+        sourceRoot = "${finalAttrs.src.name}/${finalAttrs.npmRoot}";
+        hash = "sha256-xTTcRqodgxO3lB7NhxEkQTfHxNbvg5yBGuo7nPO3HlE=";
+      };
+    });
+  })
   (_final: prev:
     prev.lib.genAttrs [
+      "codebase-memory-mcp"
       "tailscale"
     ] (name: let
       upstream = inputs.nixpkgs.legacyPackages.${system}.${name}.version;
