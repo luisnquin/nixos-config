@@ -13,7 +13,7 @@
 
     ./burning.nix
     ./ee.nix
-    ./encore.nix
+    ./encore
     ./etc.nix
     ./linear.nix
     ./node.nix
