@@ -3,7 +3,8 @@
   lib,
   ...
 }:
-with lib; let
+with lib;
+let
   cfg = config.services.caddy.structuredVirtualHosts;
 
   mkVHost = _name: vhost: let

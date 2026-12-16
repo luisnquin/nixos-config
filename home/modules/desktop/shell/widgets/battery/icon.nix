@@ -45,5 +45,5 @@ in
     }
   ''
   + lib.concatStrings (lib.flatten (lib.mapAttrsToList (class: color:
-    map (charging: map (rule class color charging) (lib.range 0 15)) [false true])
-  colors))
+      map (charging: map (rule class color charging) (lib.range 0 15)) [false true])
+    colors))

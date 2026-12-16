@@ -5,7 +5,6 @@
     "127.0.0.1" =
       vhosts
       ++ [
-
         "www.pinterest.es"
 
         "www.threads.net"

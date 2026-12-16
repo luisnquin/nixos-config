@@ -23,7 +23,8 @@ in {
         args = null;
         env = null;
         cwd = null;
-      } server
+      }
+      server
       // {exposure = "deferred";}) (kit.mkMcpServers {});
   };
 

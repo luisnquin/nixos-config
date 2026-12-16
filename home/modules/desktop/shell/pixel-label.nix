@@ -16,11 +16,11 @@
   height = lib.length letters * 4 - 1;
   letter = i: ch:
     lib.concatStrings (lib.imap0 (r: row:
-      lib.concatStrings (lib.imap0 (c: bit:
-        lib.optionalString (bit == "1")
-        ''<rect x="${toString r}" y="${toString (height - 1 - (i * 4 + c))}" width="1" height="1"/>'')
-      (lib.stringToCharacters row)))
-    glyphs.${ch});
+        lib.concatStrings (lib.imap0 (c: bit:
+            lib.optionalString (bit == "1")
+            ''<rect x="${toString r}" y="${toString (height - 1 - (i * 4 + c))}" width="1" height="1"/>'')
+          (lib.stringToCharacters row)))
+      glyphs.${ch});
 in {
   inherit height;
   width = 5;

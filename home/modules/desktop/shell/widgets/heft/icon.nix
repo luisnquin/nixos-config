@@ -25,8 +25,7 @@
   cell = level: k: let
     x = left + lib.mod k cols * 4;
     y = top + (rows - 1 - k / cols) * 3;
-  in
-    ''<rect x="${toString x}" y="${toString y}" width="3" height="2"${lib.optionalString (k >= level) " fill-opacity=\"0.25\""}/>'';
+  in ''<rect x="${toString x}" y="${toString y}" width="3" height="2"${lib.optionalString (k >= level) " fill-opacity=\"0.25\""}/>'';
 
   icon = class: color: level:
     pkgs.writeText "heft-${class}-${toString level}.svg" ''

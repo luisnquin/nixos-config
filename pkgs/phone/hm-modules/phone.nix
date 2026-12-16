@@ -54,20 +54,19 @@
 
   leaseOf = l: optionalAttrs (l.ttl != null) {lease.ttl = l.ttl;};
 
-  rendered =
-    filterAttrs (_: v: v != {} && v != null) {
-      lease = optionalAttrs (cfg.lease.ttl != null) {inherit (cfg.lease) ttl;};
-      inherit (cfg) hosts pools ledger;
-      devices =
-        mapAttrs (
-          _: d:
-            {inherit (d) pick;}
-            // optionalAttrs (d.kind != null) {inherit (d) kind;}
-            // optionalAttrs (d.consent != null) {inherit (d) consent;}
-            // leaseOf d.lease
-        )
-        cfg.devices;
-    };
+  rendered = filterAttrs (_: v: v != {} && v != null) {
+    lease = optionalAttrs (cfg.lease.ttl != null) {inherit (cfg.lease) ttl;};
+    inherit (cfg) hosts pools ledger;
+    devices =
+      mapAttrs (
+        _: d:
+          {inherit (d) pick;}
+          // optionalAttrs (d.kind != null) {inherit (d) kind;}
+          // optionalAttrs (d.consent != null) {inherit (d) consent;}
+          // leaseOf d.lease
+      )
+      cfg.devices;
+  };
 in {
   options.programs.phone = {
     enable = mkEnableOption "the phone device CLI";

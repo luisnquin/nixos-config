@@ -44,15 +44,15 @@ in {
 
     services.mako.settings =
       lib.listToAttrs (map (rule:
-        lib.nameValuePair (criteria rule) {
-          invisible = 1;
-          on-notify = ''exec ${lib.getExe pkgs.pile} push "$id"'';
-        })
-      cfg.rules)
+          lib.nameValuePair (criteria rule) {
+            invisible = 1;
+            on-notify = ''exec ${lib.getExe pkgs.pile} push "$id"'';
+          })
+        cfg.rules)
       // lib.listToAttrs (map (rule:
-        lib.nameValuePair (criteria rule) {
-          on-notify = ''exec ${lib.getExe pkgs.pile} push --keep "$id"'';
-        })
-      cfg.mirror);
+          lib.nameValuePair (criteria rule) {
+            on-notify = ''exec ${lib.getExe pkgs.pile} push --keep "$id"'';
+          })
+        cfg.mirror);
   };
 }

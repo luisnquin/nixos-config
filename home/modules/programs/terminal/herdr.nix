@@ -77,13 +77,14 @@
       techColors;
   };
   withIcon = map (row: let
-    out = lib.concatMap (cell:
-      if !builtins.isAttrs cell
-      then [cell]
-      else if cell.token == "$space_label"
-      then [iconCell cell]
-      else lib.optional (cell.token != "$space_working_kimchi") cell)
-    row;
+    out =
+      lib.concatMap (cell:
+        if !builtins.isAttrs cell
+        then [cell]
+        else if cell.token == "$space_label"
+        then [iconCell cell]
+        else lib.optional (cell.token != "$space_working_kimchi") cell)
+      row;
   in
     assert lib.assertMsg (builtins.length out <= 16) "herdr drops the whole config past 16 tokens per row"; out);
 

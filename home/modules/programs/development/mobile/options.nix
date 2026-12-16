@@ -141,12 +141,13 @@
       })
     enabledAvds;
 
-  mkSkinFiles = mapAttrs' (name: avd:
-    nameValuePair ".config/android/skins/${mkSkinName name avd}" {
-      source = avd.skin.source;
-      recursive = true;
-    })
-  (filterAttrs (_: avd: avd.enable && avd.skin.enable && avd.skin.source != null) cfg);
+  mkSkinFiles =
+    mapAttrs' (name: avd:
+      nameValuePair ".config/android/skins/${mkSkinName name avd}" {
+        source = avd.skin.source;
+        recursive = true;
+      })
+    (filterAttrs (_: avd: avd.enable && avd.skin.enable && avd.skin.source != null) cfg);
 
   mkLauncher = name: avd: let
     launcherName =

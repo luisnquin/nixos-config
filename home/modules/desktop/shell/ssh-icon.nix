@@ -25,7 +25,10 @@
     <svg xmlns="http://www.w3.org/2000/svg" width="5" height="${toString (label.height + 1)}" viewBox="0 0 5 ${toString (label.height + 1)}" shape-rendering="crispEdges" fill="#b5e8e0">${label.rects}</svg>
   '';
 
-  icon = height: class: {color, shape}:
+  icon = height: class: {
+    color,
+    shape,
+  }:
     pkgs.writeText "ssh-${class}-${toString height}.svg" ''
       <svg xmlns="http://www.w3.org/2000/svg" width="7" height="${toString height}" viewBox="0 0 7 ${toString height}" shape-rendering="crispEdges" fill="${color}">${shape}</svg>
     '';

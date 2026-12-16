@@ -118,19 +118,19 @@
   names = map (server: server.name) servers;
   gatewayConfig = pkgs.writeText "mcp-gateway.json" (builtins.toJSON {
     servers = builtins.listToAttrs (map (server:
-      lib.nameValuePair server.name ({
-          inherit (server) args command scope;
-          env = server.environment;
-          credentials = server.credentials;
-          timeout_seconds = server.timeoutSeconds;
-          idle_seconds = server.idleSeconds;
-          notifications = server.notifications;
-          reap_when_idle = server.reapWhenIdle;
-        }
-        // lib.optionalAttrs (server.requires.anyFileExists != []) {
-          requires.any_file_exists = server.requires.anyFileExists;
-        }))
-    servers);
+        lib.nameValuePair server.name ({
+            inherit (server) args command scope;
+            env = server.environment;
+            credentials = server.credentials;
+            timeout_seconds = server.timeoutSeconds;
+            idle_seconds = server.idleSeconds;
+            notifications = server.notifications;
+            reap_when_idle = server.reapWhenIdle;
+          }
+          // lib.optionalAttrs (server.requires.anyFileExists != []) {
+            requires.any_file_exists = server.requires.anyFileExists;
+          }))
+      servers);
   });
 in {
   options.services.mcp-gateway = {
@@ -202,16 +202,16 @@ in {
     programs.mcp = {
       enable = true;
       servers = builtins.listToAttrs (map (server:
-        lib.nameValuePair server.name ({
-            command = lib.getExe cfg.package;
-            args = [server.name];
-            startup_timeout_sec = server.startupTimeoutSeconds;
-          }
-          // lib.optionalAttrs (server.disabledTools != []) {
-            inherit (server) disabledTools;
-            disabled_tools = server.disabledTools;
-          }))
-      servers);
+          lib.nameValuePair server.name ({
+              command = lib.getExe cfg.package;
+              args = [server.name];
+              startup_timeout_sec = server.startupTimeoutSeconds;
+            }
+            // lib.optionalAttrs (server.disabledTools != []) {
+              inherit (server) disabledTools;
+              disabled_tools = server.disabledTools;
+            }))
+        servers);
     };
 
     systemd.user.services.mcp-gateway = {

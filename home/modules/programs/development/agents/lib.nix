@@ -5,7 +5,9 @@
   pkgs,
   lib,
 }: {
-  mkAgentKit = {audioArgs ? "--volume=32768"}: let
+  mkAgentKit = {
+    audioArgs ? "--volume=32768",
+  }: let
     allowedDomains = let
       f = builtins.readFile ./.well-known/ai-allowed-domains.txt;
     in
@@ -69,29 +71,30 @@
     in
       lib.unique (lib.flatten (map expandLine permissionSourceLines));
 
-    parsedPermissions = map (line: let
-      sign = builtins.substring 0 1 line;
-      rule = lib.strings.trim (
-        builtins.substring 1 ((builtins.stringLength line) - 1) line
-      );
-    in
-      if sign == "+"
-      then {
-        action = "allow";
-        inherit rule;
-      }
-      else if sign == "-"
-      then {
-        action = "deny";
-        inherit rule;
-      }
-      else if sign == "?"
-      then {
-        action = "ask";
-        inherit rule;
-      }
-      else throw "Invalid agent tool permission line: ${line}")
-    permissionLines;
+    parsedPermissions =
+      map (line: let
+        sign = builtins.substring 0 1 line;
+        rule = lib.strings.trim (
+          builtins.substring 1 ((builtins.stringLength line) - 1) line
+        );
+      in
+        if sign == "+"
+        then {
+          action = "allow";
+          inherit rule;
+        }
+        else if sign == "-"
+        then {
+          action = "deny";
+          inherit rule;
+        }
+        else if sign == "?"
+        then {
+          action = "ask";
+          inherit rule;
+        }
+        else throw "Invalid agent tool permission line: ${line}")
+      permissionLines;
 
     toolPermissions = {
       allow = map (entry: entry.rule) (

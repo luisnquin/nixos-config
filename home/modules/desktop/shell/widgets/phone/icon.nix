@@ -40,7 +40,10 @@
 
   # Every sequence of up to `marks` device states, each under the mood it implies.
   rank = ["idle" "locked" "granted" "held" "asking"];
-  seqsOf = n: if n == 0 then [[]] else lib.concatMap (s: map (t: [s] ++ t) (seqsOf (n - 1))) rank;
+  seqsOf = n:
+    if n == 0
+    then [[]]
+    else lib.concatMap (s: map (t: [s] ++ t) (seqsOf (n - 1))) rank;
   seqs = lib.concatMap seqsOf (lib.range 0 marks);
   moodOf = seq: lib.findFirst (r: lib.elem r seq) "idle" (lib.reverseList rank);
 

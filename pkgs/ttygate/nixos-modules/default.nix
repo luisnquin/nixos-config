@@ -36,7 +36,12 @@
   settings =
     prune {
       session_cmd = cfg.sessionCmd;
-      sessions = lib.mapNullable (map (s: {inherit (s) name; cmd = s.command;})) cfg.sessions;
+      sessions =
+        lib.mapNullable (map (s: {
+          inherit (s) name;
+          cmd = s.command;
+        }))
+        cfg.sessions;
       default_user = cfg.defaultUser;
       idle_status = cfg.idleStatus;
       log_cmd = cfg.logCmd;
