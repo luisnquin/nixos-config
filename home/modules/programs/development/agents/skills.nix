@@ -30,15 +30,6 @@ in {
           plugins = ["nixgrep"];
         })
       (mkInlineSkill {
-          "ee-workbench" = {
-            description = "Work the electronics bench on this desk with the `ee` CLI — bench projects, the parts inventory and its append-only stock ledger, experiments and their measurements, the FreeCAD session behind `ee mechanical`, and `ee git` over the workbench repository. Use for any inventory, experiment or measurement bookkeeping, and read it before committing anything under the workbench data root.";
-            tags = ["electronics"];
-            content = builtins.readFile ./skills/ee-workbench.md;
-          };
-        } {
-          plugins = ["ee-workbench"];
-        })
-      (mkInlineSkill {
           "phone-skill" = {
             description = "Drive Android phones, emulators (AVDs) and iOS simulators, local or on a remote Mac like rose, with the `phone` CLI instead of raw adb, emulator, avdmanager, xcrun simctl or ssh. Boot, pick a device, snapshot the screen, tap, swipe, type, wait, screenshot, record, install, launch, open deep links, reverse ports.";
             tags = ["mobile"];
@@ -71,6 +62,9 @@ in {
         })
       (mkSkill {src = pkgs.llm-agents.herdr.src;} {
         plugins = ["herdr"];
+      })
+      (mkSkill {src = pkgs.text-to-cad.skills;} {
+        plugins = ["cad" "print3d"];
       })
       (mkSkill {
           src = pkgs.fetchFromGitHub {

@@ -11,5 +11,6 @@ pkgs: {
   pen-dev = pkgs.callPackage ./pen-dev {};
   inherit (pkgs.callPackages ./pi-packages {}) pi-diff-review pi-subagents;
   px0 = pkgs.callPackage ./px0 {};
+  text-to-cad = pkgs.callPackage ./text-to-cad {};
   vimix-gtk-themes = pkgs.callPackage ./vimix-gtk-themes {};
 }

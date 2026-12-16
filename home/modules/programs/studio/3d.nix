@@ -9,6 +9,7 @@
     orca-slicer
     freecad-wayland
     inkscape # vector graphics, before 3d
+    text-to-cad
     (fstl.overrideAttrs (
       old: {
         nativeBuildInputs = old.nativeBuildInputs ++ [pkgs.copyDesktopItems];

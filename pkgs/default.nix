@@ -4,7 +4,6 @@
 pkgs:
 {
   cccstatusline = pkgs.callPackage ./cccstatusline {};
-  ee-workbench = pkgs.callPackage ./ee-workbench {};
   pile = pkgs.callPackage ./pile {};
   drift = pkgs.callPackage ./drift {};
   heft = pkgs.callPackage ./heft {};
