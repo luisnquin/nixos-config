@@ -25,6 +25,17 @@ python3Packages.buildPythonApplication rec {
 
   dependencies = with python3Packages; [numpy pillow];
 
+  # The server is a bare sys.executable that sees only this folder, not the wrapper's dependencies.
+  postInstall = ''
+    ln -s ${python3Packages.numpy}/${python3Packages.python.sitePackages}/numpy \
+      ${python3Packages.pillow}/${python3Packages.python.sitePackages}/PIL \
+      $out/${python3Packages.python.sitePackages}/
+  '';
+
+  postFixup = ''
+    PYTHONPATH=$out/${python3Packages.python.sitePackages} ${python3Packages.python.interpreter} -P -c "import PIL.Image, cad.engine.mesh_format"
+  '';
+
   # cad downloads its CAD kernel with uv on first run, and those wheels expect
   # these libraries from the system.
   makeWrapperArgs =
