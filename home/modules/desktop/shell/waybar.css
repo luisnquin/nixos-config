@@ -46,7 +46,6 @@ window > box {
 #workspaces,
 #tray,
 #clock,
-#custom-heft,
 #custom-phone,
 #custom-pile,
 #custom-tailscale,
@@ -135,25 +134,9 @@ window > box {
     padding-right: 6px;
 }
 
-/* Disk headroom */
-
-#custom-heft {
-    padding: 0;
-    margin: 0 2px 0 6px;
-}
-
 #custom-phone {
     padding: 0;
     margin: 0 6px 0 2px;
-}
-
-#custom-heft.tight {
-    color: #f8bd96;
-}
-
-/* Steady colour, no blink: the disk sits near its limit for weeks. */
-#custom-heft.cramped {
-    color: #f28fad;
 }
 
 /* Tailscale */
@@ -174,7 +157,7 @@ window > box {
     min-height: 24px;
 }
 
-/* A lone direction is a plain module, so it centres like #custom-heft does */
+/* A lone direction is a plain module, so it centres like #custom-phone does */
 #ssh #custom-ssh-solo {
     padding: 0 0 0 11px;
     margin: 0;
@@ -322,7 +305,6 @@ window > box {
 /* Hover only for actually actionable modules */
 #custom-launcher:hover,
 #tray:hover,
-#custom-heft:hover,
 #custom-pile:hover,
 #custom-tailscale:hover,
 #battery:hover,

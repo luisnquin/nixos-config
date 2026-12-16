@@ -42,6 +42,5 @@ in
     "battery"
     "network"
     "tailscale"
-    "heft"
     "phone"
   ]

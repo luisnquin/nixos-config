@@ -61,9 +61,8 @@ Never build its aarch64 closure on nyx.
 Read with cleanup-disk. `all` means nyx, rose and chimera. Skip rose-rex,
 thompson, ori0n and phones unless named.
 
-- nyx: `/nix`, `/home` and `/tmp` share the disk at `/persist`. `heft` runs
-  hourly (`heft report`, `heft diff`). Its `unreachable` figure is wrong: it said
-  147G when GC could free 6G. Measure with the cleanup-disk snippet.
+- nyx: `/nix`, `/home` and `/tmp` share the disk at `/persist`. Measure
+  with the cleanup-disk snippet.
   - Usual wins: `~/.local/share/target`, `~/.gradle/caches`, `~/.cache/*-target`.
   - Emulators run on rose only, so AVDs and system images here are dead weight.
     Gradle still uses the SDK.

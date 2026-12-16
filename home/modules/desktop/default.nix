@@ -2,7 +2,6 @@
   imports = [
     ./hyprland
     ./shell
-    ./heft.nix
     ./awww
     ./herdr.nix
     ./vicinae.nix
