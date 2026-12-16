@@ -3,6 +3,7 @@
 # vendored in-tree; ./third-party holds derivations over fetched upstreams.
 pkgs:
 {
+  agent-guard = pkgs.callPackage ./agent-guard {};
   cccstatusline = pkgs.callPackage ./cccstatusline {};
   pile = pkgs.callPackage ./pile {};
   drift = pkgs.callPackage ./drift {};

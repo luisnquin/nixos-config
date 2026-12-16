@@ -1,0 +1,131 @@
+#include "../src/rules.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+typedef struct {
+  const char *denied_for, *command;
+} Case;
+
+static const char RM[] = "rm target", KILL[] = "Killing by name", HUB[] = "herdr hub", CONVEX[] = "npx convex",
+                  FLAKE[] = "flake ref", POLL[] = "polling loop", SEARCH[] = "Unscoped";
+
+static const Case cases[] = {
+    {RM, "rm -rf \"$X\""},
+    {RM, "/bin/rm -rf \"$X\""},
+    {RM, "env rm -rf $X"},
+    {RM, "sudo -u bob rm -rf $X"},
+    {RM, "A=1 rm $(cat list)"},
+    {RM, "rm `cat list`"},
+    {RM, "bash -c 'rm -rf $X'"},
+    {RM, "bash -lc 'rm -rf $X'"},
+    {RM, "ssh rose 'rm -rf $d'"},
+    {RM, "ssh -p 22 rose bash <<'EOF'\nrm -rf $d\nEOF\n"},
+    {RM, "echo \"$(rm $x)\""},
+    {RM, "cat <<EOF\n$(rm $x)\nEOF\n"},
+    {RM, "find . -name x -exec rm $d {} \\;"},
+    {RM, "if true; then rm $x; fi"},
+    {RM, "case $a in b) rm $x;; esac"},
+    {RM, "f() { rm $x; }"},
+    {NULL, "rm -rf /tmp/foo"},
+    {NULL, "rm '$literal'"},
+    {NULL, "echo 'done; rm $x by hand'"},
+    {NULL, "cat <<'EOF'\nrm $x\nEOF\n"},
+    {NULL, "echo hi # rm $x"},
+    {NULL, "case rm in rm) echo $x;; esac"},
+    {NULL, "git rm $x"},
+    {KILL, "pkill foo"},
+    {KILL, "/usr/bin/pkill foo"},
+    {KILL, "true && killall foo"},
+    {KILL, "ssh rose 'killall Simulator'"},
+    {KILL, "kill -9 $(pgrep foo)"},
+    {KILL, "pgrep foo | xargs kill"},
+    {KILL, "pgrep foo | head -1 | xargs -r kill -9"},
+    {NULL, "kill 1234"},
+    {NULL, "pgrep foo; echo 1 | xargs kill"},
+    {NULL, "git commit -m \"docs: explain why pkill is refused\""},
+    {NULL, "rg -n pkill hooks/"},
+    {NULL, "command -v pkill"},
+    {HUB, "herdr server stop"},
+    {HUB, "env -u HERDR_SESSION herdr --session x server stop"},
+    {HUB, "systemctl --user restart herdr-hub.service"},
+    {HUB, "tmux -L x kill-server"},
+    {NULL, "systemctl --user status herdr-hub.service"},
+    {CONVEX, "npx convex dev"},
+    {CONVEX, "cd app && npx -y convex dev"},
+    {NULL, "npx convexity"},
+    {FLAKE, "nix build path:.#foo"},
+    {FLAKE, "nix eval --expr 'builtins.getFlake \"path:/x\"'"},
+    {NULL, "nix build .#foo"},
+    {NULL, "echo 'nix build path:.'"},
+    {POLL, "until curl -s x; do sleep 1; done"},
+    {POLL, "while true\ndo\n  sleep 5\ndone"},
+    {POLL, "for i in $(seq 50); do test -f x || sleep 1; done"},
+    {POLL, "bash -c 'while :; do sleep 1; done'"},
+    {NULL, "jq . x | while read t; do echo $t; done; sleep 2"},
+    {NULL, "for i in 1 2; do sleep 1; done"},
+    {NULL, "echo \"wait while the build runs, then sleep 5\""},
+    {NULL, "rg 'while true|sleep [0-9]' src"},
+    {SEARCH, "rg foo ~/.config"},
+    {SEARCH, "rg \"a|b\" ~/.config"},
+    {SEARCH, "rg foo $HOME/.config/"},
+    {SEARCH, "rg foo \"${HOME}\""},
+    {SEARCH, "rg -e foo /"},
+    {SEARCH, "grep -rn foo ~"},
+    {SEARCH, "cd ~ && rg foo"},
+    {SEARCH, "cd ~/.config/nvim/.. && rg foo"},
+    {SEARCH, "find ~ -name x -exec cat {} +"},
+    {NULL, "(cd ~); rg foo"},
+    {NULL, "rg / src"},
+    {NULL, "rg foo ~/.config/nvim"},
+    {NULL, "rg foo ~/.repo"},
+    {NULL, "cat /proc/mounts | grep ' /home '"},
+    {NULL, "cd ~ && cat x | rg foo"},
+    {NULL, "cd ~ && grep foo file"},
+    {NULL, "find ~ -maxdepth 1 -name x"},
+    {NULL, "ssh rose 'rg foo ~/.config'"},
+    {NULL, "rg -n '\"/(login|signup' crates/x"},
+    {NULL, "echo 'unterminated"},
+    {NULL, "echo $(( 1 << 2 )) ${x:-$(date"},
+};
+
+static int failures;
+
+static void expect(const char *what, const char *got, const char *want) {
+  if (want ? got && strstr(got, want) : !got) return;
+  printf("FAIL %s\n  want %s\n  got  %s\n", what, want ? want : "pass", got ? got : "pass");
+  failures++;
+}
+
+static void make(const char *dir) {
+  if (mkdir(dir, 0700)) perror(dir), exit(1);
+}
+
+int main(void) {
+  char home[] = "/tmp/agent-guard-XXXXXX", cwd[] = "/nonexistent/project", with_slash[sizeof home + 1];
+  if (!mkdtemp(home) || chdir(home)) return 1;
+  make(".config"), make(".config/nvim"), make(".repo"), make(".repo/.git");
+  snprintf(with_slash, sizeof with_slash, "%s/", home);
+  setenv("HOME", with_slash, 1);
+
+  Policy claude = {.claude = true}, background = {.claude = true, .background = true}, codex = {0};
+  for (size_t i = 0; i < sizeof cases / sizeof *cases; i++)
+    expect(cases[i].command, check_command(cases[i].command, cwd, claude), cases[i].denied_for);
+  expect("rg in home", check_command("rg foo", home, claude), SEARCH);
+  expect("Grep in home", check_search(NULL, home), SEARCH);
+  expect("Grep in a subdirectory", check_search("~/.config/nvim", home), NULL);
+  expect("background loop", check_command("while :; do sleep 1; done", cwd, background), NULL);
+  expect("codex rm", check_command("rm $x", cwd, codex), NULL);
+  expect("codex pkill", check_command("pkill x", cwd, codex), KILL);
+
+  char *deep = calloc(1, 400001);
+  for (int i = 0; deep && i < 200000; i++) memcpy(deep + 2 * i, "$(", 2);
+  expect("deep nesting", deep ? check_command(deep, cwd, claude) : "no memory", NULL);
+
+  rmdir(".repo/.git"), rmdir(".repo"), rmdir(".config/nvim"), rmdir(".config"), rmdir(home);
+  if (!failures) puts("ok");
+  return failures != 0;
+}
