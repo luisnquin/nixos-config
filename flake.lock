@@ -1318,11 +1318,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1795174270,
-        "narHash": "sha256-r3/Nqqefd7LLp8HNu7o4l1NYz95+gQw8CAWd5LTVQlM=",
+        "lastModified": 1797392063,
+        "narHash": "sha256-Hnw+IfUwrsbAPZs12UXC49rjnyqKmKMwGt4JasFPfho=",
         "owner": "0xc000022070",
         "repo": "upgrade",
-        "rev": "da2e4ff03f759c4f93bdd592b526c6ba36390564",
+        "rev": "ca8fbc18f3a955c6d5e6fd27f2c00220b5b1cf8f",
         "type": "github"
       },
       "original": {
