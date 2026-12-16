@@ -20,4 +20,5 @@
   ];
 
   services.upgraded.enable = true;
+  home.file.".local/bin/upgraded".source = lib.getExe config.services.upgraded.package;
 }
