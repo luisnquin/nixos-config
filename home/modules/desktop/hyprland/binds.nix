@@ -77,6 +77,11 @@
             mods = ${toLua' terminalMods}
           end
         end
+        for _, layer in ipairs(hl.get_layers({ namespace = "vicinae" })) do
+          if layer.mapped then
+            mods = "CTRL"
+          end
+        end
         ${sendOnce "mods" key}
       end
     '';
