@@ -149,6 +149,15 @@ in {
   programs.herdr = {
     enable = true;
 
+    core.package = pkgs.llm-agents.herdr-core;
+
+    desktop = {
+      enable = true;
+      package = pkgs.llm-agents.herdr-app;
+      mutableSettings = true;
+      settings.telemetry = false;
+    };
+
     settings = {
       onboarding = false;
       update.version_check = false;
