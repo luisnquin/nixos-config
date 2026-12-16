@@ -11,7 +11,7 @@ typedef struct {
 } Case;
 
 static const char RM[] = "rm target", KILL[] = "Killing by name", HUB[] = "herdr hub", CONVEX[] = "npx convex",
-                  FLAKE[] = "flake ref", POLL[] = "polling loop", SEARCH[] = "Unscoped";
+                  FLAKE[] = "flake ref", PROFILE[] = "nix profile installs", POLL[] = "polling loop", SEARCH[] = "Unscoped";
 
 static const Case cases[] = {
     {RM, "rm -rf \"$X\""},
@@ -61,6 +61,16 @@ static const Case cases[] = {
     {FLAKE, "nix eval --expr 'builtins.getFlake \"path:/x\"'"},
     {NULL, "nix build .#foo"},
     {NULL, "echo 'nix build path:.'"},
+    {PROFILE, "nix profile install nixpkgs#jq"},
+    {PROFILE, "nix --extra-experimental-features 'nix-command flakes' profile add .#x"},
+    {PROFILE, "sudo nix profile --verbose upgrade --all"},
+    {PROFILE, "ssh rose 'nix profile remove chi'"},
+    {PROFILE, "nix develop -c nix profile rollback"},
+    {NULL, "nix profile list"},
+    {NULL, "nix profile wipe-history --older-than 7d"},
+    {NULL, "nix run nixpkgs#foo -- profile add x"},
+    {NULL, "nix develop -c foo profile add x"},
+    {NULL, "echo 'nix profile install x'"},
     {POLL, "until curl -s x; do sleep 1; done"},
     {POLL, "while true\ndo\n  sleep 5\ndone"},
     {POLL, "for i in $(seq 50); do test -f x || sleep 1; done"},

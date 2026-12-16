@@ -21,6 +21,10 @@ static const char FLAKE[] =
     "A local path: flake ref ignores .gitignore and copies the whole directory into the store on every "
     "call (zen-browser-flake/desktop is 5.8G; a loop of these saturated the disk). Use the git ref: "
     "`.`, an absolute path, `git+file://<dir>`, or builtins.getFlake (toString <dir>).";
+static const char PROFILE[] =
+    "nix profile installs packages the dotfiles do not declare and converts the user profile to a format "
+    "that home-manager empties on every switch. Use nix run or nix shell for a one-off, or declare the "
+    "package in the dotfiles.";
 static const char POLL[] =
     "Foreground polling loop refused: it shows no progress until it ends, so the user kills it. Run it "
     "with run_in_background: true (you are notified when it exits) or use the Monitor tool. For devices, "
@@ -345,7 +349,19 @@ static bool local_path_ref(const char *s) {
   return false;
 }
 
+static bool changes_profile(const Word *w, size_t n) {
+  static const char *const ends[] = {"--", "-c", "--command", NULL};
+  static const char *const changes[] = {"add", "install", "remove", "rollback", "upgrade", NULL};
+  for (size_t i = 1; i < n && !one_of(w[i].text, ends); i++) {
+    if (!eq(w[i].text, "profile")) continue;
+    size_t sub = skip_options(w, n, i + 1, "");
+    return sub < n && one_of(w[sub].text, changes);
+  }
+  return false;
+}
+
 static void check_nix(const Word *w, size_t n, Scope *scope) {
+  if (eq(base(w->text), "nix") && changes_profile(w, n)) deny(PROFILE);
   for (size_t i = 1; i < n; i++) {
     if (local_path_ref(w[i].text)) deny(FLAKE);
     if (!eq(w[i].text, "-c") && !eq(w[i].text, "--command")) continue;
