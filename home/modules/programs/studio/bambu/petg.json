@@ -1,0 +1,11 @@
+{
+  "description": "PETG part: 4 walls, 25% gyroid, 0.20 Standard",
+  "material": "PETG",
+  "process": "0.20mm Standard",
+  "filament": "Generic PETG",
+  "process_overrides": {
+    "wall_loops": "4",
+    "sparse_infill_density": "25%",
+    "sparse_infill_pattern": "gyroid"
+  }
+}

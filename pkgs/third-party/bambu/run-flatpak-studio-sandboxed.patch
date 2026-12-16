@@ -1,0 +1,138 @@
+diff --git a/README.md b/README.md
+index 6a1d8ac..20a7329 100644
+--- a/README.md
++++ b/README.md
+@@ -262,7 +262,7 @@ material, and all other gates and `--confirm` still apply.
+   3. `bambu-studio` in the usual Linux paths, Flatpak, or an extracted AppImage
+   4. `Program Files\Bambu Studio` (Windows)
+ 
+-  Only macOS is tested. A packed AppImage can't be read, so extract it (`--appimage-extract`) or set `[slicer] resources`.
++  Only macOS is tested. A Flatpak install runs through `flatpak run`, sandboxed: no network, and only the work directory and the input models are visible. A packed AppImage can't be read, so extract it (`--appimage-extract`) or set `[slicer] resources`.
+ - **Presets are flattened by `bambu`.** The Bambu Studio CLI does not resolve `inherits`/`include` in preset files. Unflattened presets slice "successfully" with a generic 200×200 bed and no printer start G-code.
+ - **STEP is not supported by the Bambu Studio CLI.** Export STL or 3MF instead.
+ - **OrcaSlicer** isn't supported yet. Its 2.4.x CLI has the same `inherits` problem (fixed upstream after 2.4.2).
+diff --git a/internal/slicer/arrange.go b/internal/slicer/arrange.go
+index d1a4c8e..3e11bbb 100644
+--- a/internal/slicer/arrange.go
++++ b/internal/slicer/arrange.go
+@@ -6,7 +6,6 @@ import (
+ 	"errors"
+ 	"maps"
+ 	"os"
+-	"os/exec"
+ 	"path/filepath"
+ 	"strings"
+ 	"time"
+@@ -44,9 +43,7 @@ func arrangeModels(ctx context.Context, st *Studio, req Request, cfgs *Configs,
+ 	args = append(args, sources...)
+ 	ctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
+ 	defer cancel()
+-	cmd := exec.CommandContext(ctx, st.Binary, args...) //nolint:gosec // discovered slicer, validated file paths
+-	cmd.Dir = work
+-	data, err := cmd.CombinedOutput()
++	data, err := st.Command(ctx, work, args...).CombinedOutput()
+ 	log := filepath.Join(work, "arrange.log")
+ 	_ = os.WriteFile(log, data, 0o600)
+ 	if err != nil || !exists(arranged) {
+diff --git a/internal/slicer/discover.go b/internal/slicer/discover.go
+index 1e81f6a..c0fe380 100644
+--- a/internal/slicer/discover.go
++++ b/internal/slicer/discover.go
+@@ -95,6 +95,35 @@ func findResources(bin string) string {
+ 	return ""
+ }
+ 
++var flatpakRe = regexp.MustCompile(`/flatpak/app/([^/]+)/.+/files/bin/([^/]+)$`)
++
++// flatpakArgs turns a call of a Flatpak-installed binary into `flatpak run` arguments. The files of a Flatpak
++// app only run inside its runtime. The sandbox has no network and sees only dir and the input files in args.
++func flatpakArgs(bin, dir string, args []string) ([]string, bool) {
++	m := flatpakRe.FindStringSubmatch(filepath.ToSlash(bin))
++	if m == nil {
++		return nil, false
++	}
++	run := []string{"run", "--sandbox", "--unshare=network", "--command=" + m[2], "--cwd=" + dir, "--filesystem=" + dir}
++	for _, a := range args {
++		if st, err := os.Stat(a); filepath.IsAbs(a) && err == nil && st.Mode().IsRegular() {
++			run = append(run, "--filesystem="+a+":ro")
++		}
++	}
++	return append(append(run, m[1]), args...), true
++}
++
++// Command runs the slicer in dir.
++func (s *Studio) Command(ctx context.Context, dir string, args ...string) *exec.Cmd {
++	name := s.Binary
++	if run, ok := flatpakArgs(s.Binary, dir, args); ok {
++		name, args = "flatpak", run
++	}
++	cmd := exec.CommandContext(ctx, name, args...) //nolint:gosec // discovered slicer binary, validated args
++	cmd.Dir = dir
++	return cmd
++}
++
+ var versionRe = regexp.MustCompile(`BambuStudio-([0-9.]+)`)
+ 
+ // DetectVersion runs `--help` and parses "BambuStudio-02.08.02.61".
+@@ -107,9 +136,7 @@ func (s *Studio) DetectVersion(ctx context.Context) string {
+ 		return ""
+ 	}
+ 	defer func() { _ = os.RemoveAll(dir) }()
+-	cmd := exec.CommandContext(ctx, s.Binary, "--help") //nolint:gosec // discovered slicer binary
+-	cmd.Dir = dir
+-	out, _ := cmd.CombinedOutput()
++	out, _ := s.Command(ctx, dir, "--help").CombinedOutput()
+ 	if m := versionRe.FindSubmatch(out); m != nil {
+ 		s.Version = string(m[1])
+ 	}
+diff --git a/internal/slicer/slice.go b/internal/slicer/slice.go
+index 90cc7b9..52c99ee 100644
+--- a/internal/slicer/slice.go
++++ b/internal/slicer/slice.go
+@@ -9,7 +9,6 @@ import (
+ 	"io"
+ 	"math"
+ 	"os"
+-	"os/exec"
+ 	"path/filepath"
+ 	"regexp"
+ 	"slices"
+@@ -494,8 +493,7 @@ func Run(ctx context.Context, st *Studio, ix *Index, req Request) (*Summary, err
+ 	args = append(args, sources...)
+ 	ctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
+ 	defer cancel()
+-	cmd := exec.CommandContext(ctx, st.Binary, args...) //nolint:gosec // discovered slicer binary, validated args
+-	cmd.Dir = work
++	cmd := st.Command(ctx, work, args...)
+ 	var stdout, stderr strings.Builder
+ 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+ 	runErr := cmd.Run()
+diff --git a/internal/slicer/slicer_test.go b/internal/slicer/slicer_test.go
+index ceb4359..fe9da20 100644
+--- a/internal/slicer/slicer_test.go
++++ b/internal/slicer/slicer_test.go
+@@ -180,6 +180,24 @@ func TestDiscoverEnv(t *testing.T) {
+ 	}
+ }
+ 
++func TestFlatpakArgs(t *testing.T) {
++	dir := t.TempDir()
++	model := filepath.Join(dir, "part.stl")
++	_ = os.WriteFile(model, nil, 0o600)
++	bin := "/home/u/.local/share/flatpak/app/com.bambulab.BambuStudio/current/active/files/bin/bambu-studio"
++	got, ok := flatpakArgs(bin, "/work", []string{"--slice", "0", "--load-settings", "/work/a.json;/work/b.json", model, filepath.Join(dir, "missing.stl")})
++	want := []string{
++		"run", "--sandbox", "--unshare=network", "--command=bambu-studio", "--cwd=/work", "--filesystem=/work", "--filesystem=" + model + ":ro",
++		"com.bambulab.BambuStudio", "--slice", "0", "--load-settings", "/work/a.json;/work/b.json", model, filepath.Join(dir, "missing.stl"),
++	}
++	if !ok || !reflect.DeepEqual(got, want) {
++		t.Fatalf("got %v %v", got, ok)
++	}
++	if _, ok := flatpakArgs("/usr/bin/bambu-studio", "/work", nil); ok {
++		t.Fatal("a plain binary must run directly")
++	}
++}
++
+ // fakeStudio emulates the Bambu Studio CLI: it copies a prepared 3MF to --outputdir/--export-3mf
+ // and writes result.json (FAKE_RESULT's, if set), or fails like the real CLI when FAKE_FAIL is set.
+ // It records its arguments, one per line, in FAKE_ARGS.

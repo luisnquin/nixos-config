@@ -1,0 +1,118 @@
+diff --git a/README.md b/README.md
+index 5c4446c..6a1d8ac 100644
+--- a/README.md
++++ b/README.md
+@@ -81,7 +81,8 @@ bambu status
+ **Access code:** looked up in this order:
+ 1. The OS keychain (service `bambu`, account = the printer serial)
+ 2. `BAMBU_ACCESS_CODE`
+-3. Bambu Studio's `BambuStudio.conf`, as a last-resort fallback
++3. The file `access-code` next to the config (`~/.config/bambu/access-code`)
++4. Bambu Studio's `BambuStudio.conf`, as a last-resort fallback
+ 
+ It is never printed, and never written to the config.
+ 
+diff --git a/internal/auth/auth.go b/internal/auth/auth.go
+index 3c32606..a46eec3 100644
+--- a/internal/auth/auth.go
++++ b/internal/auth/auth.go
+@@ -12,6 +12,7 @@ import (
+ 
+ 	"github.com/zalando/go-keyring"
+ 
++	"github.com/voska/bambu/internal/config"
+ 	"github.com/voska/bambu/internal/errfmt"
+ )
+ 
+@@ -52,6 +53,7 @@ func StoreNtfyToken(kr Keyring, token string) error {
+ const (
+ 	SourceKeychain    = "keychain"
+ 	SourceEnv         = "env"
++	SourceFile        = "file"
+ 	SourceBambuStudio = "bambu_studio"
+ )
+ 
+@@ -122,7 +124,7 @@ func Remove(kr Keyring, serial string) error {
+ 	return nil
+ }
+ 
+-// Resolve finds the access code for serial: keychain → BAMBU_ACCESS_CODE → Bambu Studio's config (fallback).
++// Resolve finds the access code for serial: keychain → BAMBU_ACCESS_CODE → FilePath → Bambu Studio's config (fallback).
+ func Resolve(kr Keyring, serial string) (code, source string, err error) {
+ 	if kr != nil {
+ 		if c, kerr := kr.Get(Service, serial); kerr == nil && c != "" {
+@@ -132,13 +134,23 @@ func Resolve(kr Keyring, serial string) (code, source string, err error) {
+ 	if c := strings.TrimSpace(os.Getenv("BAMBU_ACCESS_CODE")); c != "" {
+ 		return c, SourceEnv, nil
+ 	}
++	b, err := os.ReadFile(FilePath())
++	if err != nil && !errors.Is(err, os.ErrNotExist) {
++		return "", "", errfmt.Wrap(errfmt.ExitConfig, err, "read access code file")
++	}
++	if c := strings.TrimSpace(string(b)); c != "" {
++		return c, SourceFile, nil
++	}
+ 	if c := studioCode(StudioConfPath(), serial); c != "" {
+ 		return c, SourceBambuStudio, nil
+ 	}
+ 	return "", "", errfmt.New(errfmt.ExitAuth, "no access code for printer %s", serial).
+-		WithHint("run: bambu auth set <printer>  (code from the printer screen: Settings > LAN Only), or set BAMBU_ACCESS_CODE")
++		WithHint("run: bambu auth set <printer>  (code from the printer screen: Settings > LAN Only), set BAMBU_ACCESS_CODE, or write it to %s", FilePath())
+ }
+ 
++// FilePath is the optional access code file, next to the config.
++func FilePath() string { return filepath.Join(config.Dir(), "access-code") }
++
+ // StudioConfPath is where Bambu Studio keeps its app config (which caches LAN access codes).
+ func StudioConfPath() string {
+ 	if p := os.Getenv("BAMBU_STUDIO_CONF"); p != "" {
+diff --git a/internal/auth/auth_test.go b/internal/auth/auth_test.go
+index 14cd26c..4ee6abd 100644
+--- a/internal/auth/auth_test.go
++++ b/internal/auth/auth_test.go
+@@ -30,6 +30,7 @@ func TestResolveOrder(t *testing.T) {
+ 	conf := filepath.Join(dir, "BambuStudio.conf")
+ 	_ = os.WriteFile(conf, []byte(`{"access_code":{"SER1":"studio11"},"user_access_code":{"SER2":"studio22"}}`+"\nchecksum 123\n"), 0o600)
+ 	t.Setenv("BAMBU_STUDIO_CONF", conf)
++	t.Setenv("XDG_CONFIG_HOME", dir)
+ 	t.Setenv("BAMBU_ACCESS_CODE", "")
+ 
+ 	kr := memKeyring{}
+@@ -39,6 +40,15 @@ func TestResolveOrder(t *testing.T) {
+ 	if c, src, _ := Resolve(kr, "SER2"); c != "studio22" || src != SourceBambuStudio {
+ 		t.Fatalf("studio user_access_code: %s %s", c, src)
+ 	}
++	if err := os.Mkdir(filepath.Dir(FilePath()), 0o700); err != nil {
++		t.Fatal(err)
++	}
++	if err := os.WriteFile(FilePath(), []byte("filecode\n"), 0o600); err != nil {
++		t.Fatal(err)
++	}
++	if c, src, _ := Resolve(kr, "SER1"); c != "filecode" || src != SourceFile {
++		t.Fatalf("file: %s %s", c, src)
++	}
+ 	t.Setenv("BAMBU_ACCESS_CODE", "envcode1")
+ 	if c, src, _ := Resolve(kr, "SER1"); c != "envcode1" || src != SourceEnv {
+ 		t.Fatalf("env: %s %s", c, src)
+@@ -56,6 +66,9 @@ func TestResolveOrder(t *testing.T) {
+ 		t.Fatal("remove must be idempotent")
+ 	}
+ 	t.Setenv("BAMBU_ACCESS_CODE", "")
++	if err := os.Remove(FilePath()); err != nil {
++		t.Fatal(err)
++	}
+ 	if _, _, err := Resolve(kr, "SER9"); errfmt.As(err).Code != errfmt.ExitAuth {
+ 		t.Fatalf("want auth error, got %v", err)
+ 	}
+diff --git a/internal/cmd/cmd_test.go b/internal/cmd/cmd_test.go
+index 0fdb38b..5b8cfd1 100644
+--- a/internal/cmd/cmd_test.go
++++ b/internal/cmd/cmd_test.go
+@@ -46,6 +46,7 @@ func newHarness(t *testing.T, mut func(m map[string]any)) *harness {
+ 	cfg := filepath.Join(dir, "config.toml")
+ 	_ = os.WriteFile(cfg, []byte("default_printer = \"shop\"\n[printers.shop]\nhost = \"127.0.0.1\"\nserial = \"00M00A000000001\"\nmodel = \"X1C\"\nnozzle = 0.4\nplate = \"textured_plate\"\n"), 0o600)
+ 	t.Setenv("BAMBU_CONFIG", cfg)
++	t.Setenv("XDG_CONFIG_HOME", dir)
+ 	t.Setenv("BAMBU_ACCESS_CODE", "")
+ 	t.Setenv("BAMBU_STUDIO_CONF", filepath.Join(dir, "none.conf"))
+ 	t.Setenv("BAMBU_PRINTER", "")

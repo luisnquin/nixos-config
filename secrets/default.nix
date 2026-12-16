@@ -7,6 +7,7 @@
     defaultSopsFile = ./secrets.yaml;
 
     secrets = {
+      "bambu/access-code".owner = user.alias;
       "certs/ccd/rootCA.crt" = {
         owner = "root";
         group = "root";
