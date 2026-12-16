@@ -117,6 +117,12 @@ in {
                   default = "Auto";
                   description = "Picker theme. `Auto` reads the desktop portal.";
                 };
+
+                text_size = mkOption {
+                  type = types.enum ["Normal" "Large" "Larger"];
+                  default = "Normal";
+                  description = "Scale of the picker's text and rows.";
+                };
               };
             };
             default = {};
@@ -146,7 +152,7 @@ in {
     home.packages = [cfg.package];
 
     xdg.configFile."software.Browsers/config.json".source =
-      jsonFormat.generate "browsers-config.json" (stripNulls cfg.settings);
+      jsonFormat.generate "browsers-config.json" (stripNulls cfg.settings // {config_version = 1;});
 
     # home.sessionVariables = mkIf cfg.setAsDefaultBrowser {
     #   BROWSER = lib.mkForce cfg.package.meta.mainProgram;

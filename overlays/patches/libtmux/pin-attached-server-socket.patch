@@ -1,8 +1,6 @@
-diff --git a/src/libtmux/server.py b/src/libtmux/server.py
-index ba5c939..9b2b22f 100644
 --- a/src/libtmux/server.py
 +++ b/src/libtmux/server.py
-@@ -188,6 +188,10 @@ class Server(
+@@ -674,6 +674,10 @@
              self.socket_name = socket_name
          elif socket_name_factory is not None:
              self.socket_name = socket_name_factory()
@@ -11,5 +9,16 @@ index ba5c939..9b2b22f 100644
 +            # before tmux falls back to $TMUX_TMPDIR and picks another one.
 +            self.socket_path = os.environ["TMUX"].split(",", 1)[0]
  
-         tmux_tmpdir = pathlib.Path(os.getenv("TMUX_TMPDIR", "/tmp"))
-         socket_name = self.socket_name or "default"
+         if config_file:
+             self.config_file = config_file
+--- a/tests/test_server.py
++++ b/tests/test_server.py
+@@ -376,7 +376,7 @@
+ 
+         myserver = Server()
+ 
+-        assert myserver._socket_args() == []
++        assert myserver._socket_args() == [f"-S{socket_path}"]
+         assert myserver.is_alive()
+ 
+ 

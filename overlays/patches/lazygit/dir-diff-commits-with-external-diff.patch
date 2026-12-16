@@ -2,14 +2,14 @@ diff --git a/pkg/commands/git_commands/commit.go b/pkg/commands/git_commands/com
 index e46fecd..8aac9bc 100644
 --- a/pkg/commands/git_commands/commit.go
 +++ b/pkg/commands/git_commands/commit.go
-@@ -6,6 +6,7 @@ import (
- 
+@@ -7,6 +7,7 @@ import (
  	"github.com/go-errors/errors"
+ 	"github.com/jesseduffield/lazygit/pkg/commands/models"
  	"github.com/jesseduffield/lazygit/pkg/commands/oscommands"
 +	"github.com/jesseduffield/lazygit/pkg/config"
+ 	"github.com/samber/lo"
  )
  
- var ErrInvalidCommitIndex = errors.New("invalid commit index")
 @@ -241,7 +242,54 @@ func (self *CommitCommands) AmendHeadCmdObj() *oscommands.CmdObj {
  }
  

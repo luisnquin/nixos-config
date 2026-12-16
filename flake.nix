@@ -169,7 +169,6 @@
             (final: _prev: import ./pkgs final)
           ]
           ++ import ./overlays/nixpkgs.nix {
-            inherit inputs system;
             inherit (metadata) host;
           };
 

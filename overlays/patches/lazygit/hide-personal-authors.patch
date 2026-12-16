@@ -1,8 +1,7 @@
-diff --git a/pkg/gui/presentation/commits.go b/pkg/gui/presentation/commits.go
 --- a/pkg/gui/presentation/commits.go
 +++ b/pkg/gui/presentation/commits.go
-@@ -36,6 +36,11 @@
- 	pipeSetCacheAuthorColors = authors.ColorsVersion()
+@@ -21,6 +21,11 @@
+ 	"github.com/stefanhaller/git-todo-parser/todo"
  )
  
 +var hiddenCommitAuthorEmails = []string{
@@ -10,10 +9,10 @@ diff --git a/pkg/gui/presentation/commits.go b/pkg/gui/presentation/commits.go
 +	"lpaandres2020@gmail.com",
 +}
 +
- type bisectBounds struct {
- 	newIndex int
- 	oldIndex int
-@@ -523,8 +528,18 @@
+ func GetCommitListDisplayStrings(
+ 	common *common.Common,
+ 	commits []*models.Commit,
+@@ -449,8 +454,18 @@
  		authorLength = common.UserConfig().Gui.CommitAuthorLongLength
  	}
  	author := authors.AuthorWithLength(commit.AuthorName, authorLength)
@@ -33,7 +32,7 @@ diff --git a/pkg/gui/presentation/commits.go b/pkg/gui/presentation/commits.go
  	cols = append(
  		cols,
  		divergenceString,
-@@ -532,8 +547,7 @@
+@@ -458,8 +473,7 @@
  		utils.WithPadding(bisectString, reservedWidths.bisect, utils.AlignLeft),
  		utils.WithPadding(descriptionString, reservedWidths.description, utils.AlignLeft),
  		utils.WithPadding(actionString, reservedWidths.action, utils.AlignLeft),

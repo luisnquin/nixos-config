@@ -1,9 +1,4 @@
-{
-  host,
-  inputs,
-  system,
-  ...
-}: [
+{host, ...}: [
   (
     _self: super: {
       waybar = super.waybar.override {wwanSupport = false;};
@@ -97,7 +92,6 @@
         (old.patches or [])
         ++ [
           ./patches/browsers/zen-linux-app.patch
-          ./patches/browsers/larger-picker-window.patch
           ./patches/browsers/fix-url-argument-injection.patch
         ];
       postFixup =
@@ -234,44 +228,4 @@
       });
     };
   })
-  (_final: prev: {
-    tailscale = prev.tailscale.overrideAttrs (_old: {
-      version = "1.106.4";
-      src = prev.fetchFromGitHub {
-        owner = "tailscale";
-        repo = "tailscale";
-        tag = "v1.106.4";
-        hash = "sha256-Mgi9NeM+U/Abkz1HCHg0vTrEOS4FJpASmJBGIvIVnPE=";
-      };
-      patches = [];
-      vendorHash = "sha256-NCb6McDN52eo4QAeLyMTg7U7pNPeX91yy85LGv9sNJA=";
-    });
-  })
-  (_final: prev: {
-    codebase-memory-mcp = prev.codebase-memory-mcp.overrideAttrs (finalAttrs: _old: {
-      version = "0.13.0";
-      src = prev.fetchFromGitHub {
-        owner = "DeusData";
-        repo = "codebase-memory-mcp";
-        tag = "v0.13.0";
-        hash = "sha256-6CSD2sSnqUklUjlt4/u3oY30Dlm+H9P3w+xPY7FIiZQ=";
-      };
-      patches = [./patches/codebase-memory-mcp/remove-install-update.patch];
-      npmDeps = prev.fetchNpmDeps {
-        inherit (finalAttrs) src;
-        sourceRoot = "${finalAttrs.src.name}/${finalAttrs.npmRoot}";
-        hash = "sha256-xTTcRqodgxO3lB7NhxEkQTfHxNbvg5yBGuo7nPO3HlE=";
-      };
-    });
-  })
-  (_final: prev:
-    prev.lib.genAttrs [
-      "codebase-memory-mcp"
-      "tailscale"
-    ] (name: let
-      upstream = inputs.nixpkgs.legacyPackages.${system}.${name}.version;
-    in
-      assert prev.lib.assertMsg (prev.lib.versionOlder upstream prev.${name}.version)
-      "nixpkgs ships ${name} ${upstream}; drop its override above";
-        prev.${name}))
 ]

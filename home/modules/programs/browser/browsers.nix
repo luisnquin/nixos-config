@@ -26,7 +26,10 @@
           "buddy.edgetx.org"
         ];
 
-      ui.theme = "Dark";
+      ui = {
+        theme = "Dark";
+        text_size = "Large";
+      };
       behavior.unwrap_urls = true;
     };
   };

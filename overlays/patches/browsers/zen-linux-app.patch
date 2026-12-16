@@ -1,14 +1,12 @@
-diff --git a/resources/repository/application-repository.toml b/resources/repository/application-repository.toml
-index f300ed9..8573b3b 100644
 --- a/resources/repository/application-repository.toml
 +++ b/resources/repository/application-repository.toml
-@@ -475,3 +475,9 @@ os = "LINUX"
- id = "URL:Zoom Launcher"
- kind = "ZOOM"
- os = "WINDOWS"
+@@ -584,3 +584,9 @@
+ id = "org.ladybird.Ladybird"
+ kind = "LADYBIRD"
+ os = "LINUX"
 +
 +[[apps]]
 +id = "zen-beta"
-+config_dir_relative = ".config/zen"
++config_dir_relative = "zen"
 +kind = "FIREFOX"
 +os = "LINUX"
