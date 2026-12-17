@@ -68,8 +68,10 @@ agent-picker() {
 
   local -a candidates=(
     'claude'
+    'claude-box'
     'pi'
     'codex'
+    'codex-box'
     'freebuff'
     'agent'
     'opencode'
