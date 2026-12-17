@@ -13,7 +13,11 @@
     pkgs.libx11
   ];
 in {
-  home.packages = [pkgs.codebase-memory-mcp];
+  home.packages = [pkgs.codebase-memory-mcp pkgs.llm-agents.rea];
+
+  xdg.configFile."rea/rea.json".text = builtins.toJSON {
+    GHIDRA_INSTALL_DIR = "${pkgs.ghidra}/lib/ghidra";
+  };
 
   services.mcp-gateway = {
     enable = true;
@@ -53,6 +57,11 @@ in {
           (lib.getExe pkgs.helium)
           "--isolated"
         ];
+        reapWhenIdle = true;
+      }
+      {
+        package = pkgs.llm-agents.rea;
+        args = ["mcp"];
         reapWhenIdle = true;
       }
     ];

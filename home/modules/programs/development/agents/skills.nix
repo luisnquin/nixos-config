@@ -63,6 +63,9 @@ in {
       (mkSkill {src = pkgs.llm-agents.herdr.src;} {
         plugins = ["herdr"];
       })
+      (mkSkill {src = {outPath = "${pkgs.llm-agents.rea}/lib/node_modules/rea-agents/skills";};} {
+        plugins = ["reverse-engineer-anything"];
+      })
       (mkSkill {src = pkgs.text-to-cad.skills;} {
         plugins = ["cad" "print3d"];
       })
