@@ -10,6 +10,7 @@
 
   imports = [
     ./apps
+    ./box.nix
     ./cli
     ./hooks
     ./mcp.nix

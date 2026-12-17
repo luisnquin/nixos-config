@@ -12,6 +12,7 @@ pkgs:
   herdr-recall = pkgs.callPackage ./herdr-recall {};
   herdr-tmux-bridge = pkgs.callPackage ./herdr-tmux-bridge {};
   herdr-turn = pkgs.callPackage ./herdr-turn {};
+  kennel = pkgs.callPackage ./kennel {};
   mcp-gateway = pkgs.callPackage ./mcp-gateway {};
   outage = pkgs.callPackage ./outage {};
   phone = pkgs.callPackage ./phone {};
