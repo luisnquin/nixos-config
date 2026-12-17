@@ -1,3 +1,6 @@
-{
-  programs.java.enable = true;
+{pkgs, ...}: {
+  programs.java = {
+    enable = true;
+    package = pkgs.jdk25;
+  };
 }
