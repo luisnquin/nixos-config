@@ -94,8 +94,8 @@ in {
           src = pkgs.fetchFromGitHub {
             owner = "0xc000022070";
             repo = "skills";
-            rev = "bbf2bc9443d4d0d57af12d32f6fb1e65d8acfd81";
-            sha256 = "sha256-axKPOYeYURtDXGsunuAwN6qDBwR7/3VKaoU+aTBrqcg=";
+            rev = "374d77ced1357ae852a45b4bc2f838d0f5f37edf";
+            sha256 = "sha256-poSmtJIncaQoFzyr+7LbXM7GG1DlzZrSk9cxXOEj8PA=";
           };
         } {
           plugins = [
@@ -115,6 +115,7 @@ in {
             "nix-infra"
             "optimize-deps"
             "cleanup-disk"
+            "sunat"
           ];
         })
 
