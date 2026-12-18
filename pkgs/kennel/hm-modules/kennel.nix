@@ -28,10 +28,7 @@
 
   profile = types.submodule {
     options = {
-      command = mkOption {
-        type = strs;
-        description = "Command run inside the sandbox; caller arguments are appended.";
-      };
+      command = list "Replaces the invoked command, e.g. a store path plus flags; caller arguments are appended.";
       allow = list "Hosts reachable on top of programs.kennel.allow. `*.example.com` matches subdomains, `host:port` pins a port.";
       deny = list "Hosts refused even when allowed.";
       ro = binds "Paths bound read-only, as a path or {src, dst}.";
@@ -47,20 +44,14 @@
       credentialFiles = list "JSON files whose secrets are masked inside and synced back when the agent rewrites them.";
       credentialHosts = list "Hosts whose TLS is terminated so masked secrets are replaced with real ones.";
       tokenPaths = list "Request paths on credential hosts whose request and response bodies carry tokens.";
-      tmpSize = mkOption {
-        type = types.ints.positive;
-        default = 4 * 1024 * 1024 * 1024;
-        description = "Size of the sandbox /tmp in bytes.";
-      };
     };
   };
 
-  policy = name: p:
-    pkgs.writeText "kennel-${name}.json" (builtins.toJSON {
-      bwrap = lib.getExe pkgs.bubblewrap;
-      inherit (p) command deny rw copy secretEnv credentialFiles credentialHosts tokenPaths tmpSize;
-      inherit (cfg) maskKeys;
-      allow = cfg.allow ++ p.allow;
+  policy = name: p: {
+    bwrap = lib.getExe pkgs.bubblewrap;
+    inherit (p) command deny rw copy secretEnv credentialFiles credentialHosts tokenPaths;
+    inherit (cfg) maskKeys;
+      allow = cfg.allow ++ lib.optional cfg.nix "channels.nixos.org" ++ p.allow;
       ro =
         [
           "/nix/store"
@@ -71,6 +62,7 @@
           "${home}/.nix-profile"
           "${home}/.local/state/nix/profiles"
         ]
+        ++ lib.optional cfg.nix "/nix/var/nix/daemon-socket"
         ++ p.ro;
       env =
         {
@@ -80,10 +72,13 @@
           TERMINFO_DIRS = "${home}/.nix-profile/share/terminfo:/run/current-system/sw/share/terminfo";
           LOCALE_ARCHIVE = "/run/current-system/sw/lib/locale/locale-archive";
         }
+        // lib.optionalAttrs cfg.nix {NIX_REMOTE = "daemon";}
         // p.env;
       passEnv = ["TERM" "COLORTERM" "TERM_PROGRAM" "LANG" "USER"] ++ p.passEnv;
       log = "${config.xdg.stateHome}/kennel/${name}.log";
-    });
+  };
+
+  bare = (lib.evalModules {modules = [{options.p = mkOption {type = profile;};} {p = {};}];}).config.p;
 in {
   options.programs.kennel = {
     enable = mkEnableOption "kennel agent sandboxes";
@@ -107,22 +102,26 @@ in {
     };
     maskKeys = mkOption {
       type = strs;
-      default = ["accessToken" "refreshToken" "idToken" "apiKey" "openaiApiKey" "rawKey" "clientSecret"];
+      default = ["accessToken" "refreshToken" "idToken" "apiKey" "openaiApiKey" "rawKey" "clientSecret" "access" "refresh"];
       description = "JSON keys whose string values are masked; case, `_` and `-` are ignored.";
     };
-    profiles = mkOption {
+    nix = mkOption {
+      type = types.bool;
+      default = true;
+      description = "Expose the nix daemon. Fixed-output builds then fetch outside the proxy, so the allowlist no longer bounds egress.";
+    };
+    agents = mkOption {
       type = types.attrsOf profile;
       default = {};
-      description = "Each profile installs a command of the same name.";
+      description = "Profiles keyed by command name; `kennel <name>` uses the matching one, anything else the bare base.";
     };
   };
 
   config = mkIf cfg.enable {
-    home.packages =
-      lib.mapAttrsToList (name: p:
-        pkgs.writeShellScriptBin name ''
-          exec ${lib.getExe cfg.package} --policy ${policy name p} -- "$@"
-        '')
-      cfg.profiles;
+    home.packages = [cfg.package];
+    xdg.configFile."kennel/config.json".text = builtins.toJSON {
+      default = policy "kennel" bare;
+      agents = lib.mapAttrs policy cfg.agents;
+    };
   };
 }

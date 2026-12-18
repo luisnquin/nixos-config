@@ -1,5 +1,6 @@
 use crate::{
     Res,
+    boxes::Entry,
     creds::{Creds, FileSync, write_file},
     inner::code,
     mitm::Mitm,
@@ -14,7 +15,6 @@ use std::{
     collections::BTreeMap,
     ffi::{OsStr, OsString},
     fs,
-    os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
     process::Command,
     sync::Arc,
@@ -27,10 +27,9 @@ const BUNDLE: &str = "/run/kennel/ca.pem";
 const EXE: &str = "/run/kennel/kennel";
 const PROXY: &str = "http://127.0.0.1:3128";
 
-pub async fn run(policy: Policy, extra: &[String]) -> Res<i32> {
-    let home = clean(&std::env::var("HOME")?);
-    let cwd = std::env::current_dir()?;
-    let (project, git_dir) = project(&cwd);
+pub async fn run(policy: &Policy, argv: &[String], home: &Path, e: &Entry) -> Res<i32> {
+    let cwd = &e.meta.cwd;
+    let (project, git_dir) = project(cwd);
     if project == Path::new("/") || home.starts_with(&project) {
         return Err(format!("refusing to expose {}", project.display()).into());
     }
@@ -41,21 +40,21 @@ pub async fn run(policy: Policy, extra: &[String]) -> Res<i32> {
     {
         return Err(format!("refusing to expose {f}: it is inside {}", project.display()).into());
     }
-    let root = home.join(".cache/kennel/run");
-    fs::create_dir_all(&root)?;
-    reap(&root);
-    let run = root.join(std::process::id().to_string());
+    let argv: Vec<String> = match policy.command.as_slice() {
+        [] => argv.to_vec(),
+        cmd => cmd.iter().chain(&argv[1..]).cloned().collect(),
+    };
+    let run = e.dir.join("run");
     let _ = fs::remove_dir_all(&run);
     fs::create_dir(&run)?;
-    fs::set_permissions(&run, fs::Permissions::from_mode(0o700))?;
     let out = sandbox(
-        &policy,
-        extra,
-        &home,
-        &cwd,
+        policy,
+        &argv,
+        home,
+        cwd,
         &project,
         git_dir.as_deref(),
-        &run,
+        &e.dir,
     )
     .await;
     let _ = fs::remove_dir_all(&run);
@@ -78,35 +77,20 @@ fn project(cwd: &Path) -> (PathBuf, Option<PathBuf>) {
     (fs::canonicalize(&top).unwrap_or(top), git_dir)
 }
 
-fn reap(root: &Path) {
-    let Ok(dir) = fs::read_dir(root) else { return };
-    for e in dir.flatten() {
-        let alive = e
-            .file_name()
-            .to_str()
-            .and_then(|n| n.parse::<u32>().ok())
-            .is_some_and(|pid| Path::new(&format!("/proc/{pid}")).exists());
-        if !alive {
-            let _ = fs::remove_dir_all(e.path());
-        }
-    }
-}
-
 async fn sandbox(
     p: &Policy,
-    extra: &[String],
+    argv: &[String],
     home: &Path,
     cwd: &Path,
     project: &Path,
     git_dir: Option<&Path>,
-    run: &Path,
+    dir: &Path,
 ) -> Res<i32> {
-    let argv: Vec<String> = p.command.iter().chain(extra).cloned().collect();
-    if argv.is_empty() {
-        return Err("no command".into());
-    }
-    let run_home = run.join("home");
-    fs::create_dir(&run_home)?;
+    let run = &dir.join("run");
+    let run_home = dir.join("home");
+    let tmp = dir.join("tmp");
+    fs::create_dir_all(&run_home)?;
+    fs::create_dir_all(&tmp)?;
     let creds = Arc::new(Creds::new(&p.mask_keys));
     let files = stage(p, home, &run_home, &creds)?;
 
@@ -126,7 +110,7 @@ async fn sandbox(
     ));
 
     let env = box_env(p, home, &creds);
-    let mut a = mounts(p, home, &run_home, project, git_dir, &bundle);
+    let mut a = mounts(p, home, &run_home, &tmp, project, git_dir, &bundle);
     let mut add = |xs: &[&dyn AsRef<OsStr>]| a.extend(xs.iter().map(|x| x.as_ref().to_os_string()));
     let exe = std::env::current_exe()?;
     add(&[
@@ -166,8 +150,11 @@ fn stage(p: &Policy, home: &Path, run_home: &Path, creds: &Arc<Creds>) -> Res<Ve
     }
     for c in &p.copy {
         let src = clean(c);
+        let dst = inside(&src)?;
+        if dst.exists() {
+            continue;
+        }
         if let Ok(data) = fs::read(&src) {
-            let dst = inside(&src)?;
             fs::create_dir_all(dst.parent().unwrap_or(run_home))?;
             write_file(&dst, &data, 0o600)?;
         }
@@ -224,6 +211,7 @@ fn mounts(
     p: &Policy,
     home: &Path,
     run_home: &Path,
+    tmp: &Path,
     project: &Path,
     git_dir: Option<&Path>,
     bundle: &Path,
@@ -258,15 +246,7 @@ fn mounts(
     for (flag, s, d) in binds.iter().filter(|b| !b.2.starts_with(home)) {
         add(&[flag, s, d]);
     }
-    add(&[
-        &"--size",
-        &p.tmp_size.to_string(),
-        &"--tmpfs",
-        &"/tmp",
-        &"--bind",
-        &run_home,
-        &home,
-    ]);
+    add(&[&"--bind", &tmp, &"/tmp", &"--bind", &run_home, &home]);
     for (flag, s, d) in binds.iter().filter(|b| b.2.starts_with(home)) {
         add(&[flag, s, d]);
     }

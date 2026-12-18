@@ -1,11 +1,15 @@
 use crate::Res;
 use serde::Deserialize;
-use std::{collections::BTreeMap, path::PathBuf};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+};
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Policy {
     pub bwrap: String,
+    #[serde(default)]
     pub command: Vec<String>,
     #[serde(default)]
     pub env: BTreeMap<String, String>,
@@ -17,8 +21,6 @@ pub struct Policy {
     pub rw: Vec<Bind>,
     #[serde(default)]
     pub copy: Vec<String>,
-    #[serde(default = "tmp_size")]
-    pub tmp_size: u64,
     #[serde(default)]
     pub allow: Vec<String>,
     #[serde(default)]
@@ -36,7 +38,7 @@ pub struct Policy {
     pub log: Option<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 #[serde(untagged)]
 pub enum Bind {
     Same(String),
@@ -52,17 +54,34 @@ impl Bind {
     }
 }
 
-fn tmp_size() -> u64 {
-    4 << 30
-}
-
 pub fn clean(p: &str) -> PathBuf {
     PathBuf::from(p).components().collect()
 }
 
-impl Policy {
-    pub fn load(path: &str) -> Res<Self> {
-        let bytes = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
-        Ok(serde_json::from_slice(&bytes).map_err(|e| format!("{path}: {e}"))?)
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Config {
+    default: Policy,
+    #[serde(default)]
+    agents: BTreeMap<String, Policy>,
+}
+
+impl Config {
+    pub fn load(home: &Path) -> Res<Self> {
+        let path = std::env::var_os("KENNEL_CONFIG").map_or_else(
+            || {
+                std::env::var_os("XDG_CONFIG_HOME")
+                    .map_or_else(|| home.join(".config"), PathBuf::from)
+                    .join("kennel/config.json")
+            },
+            PathBuf::from,
+        );
+        let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        Ok(serde_json::from_slice(&bytes).map_err(|e| format!("{}: {e}", path.display()))?)
+    }
+
+    pub fn pick(&self, cmd: &str) -> &Policy {
+        let name = cmd.rsplit('/').next().unwrap_or(cmd);
+        self.agents.get(name).unwrap_or(&self.default)
     }
 }
