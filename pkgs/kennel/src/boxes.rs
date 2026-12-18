@@ -1,4 +1,5 @@
 use crate::Res;
+use std::os::unix::process::CommandExt;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashSet,
@@ -250,7 +251,8 @@ fn purge(dir: &Path) -> Res<()> {
             .args(paths.lines())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())
-            .status();
+            .process_group(0)
+            .spawn();
     }
     Ok(())
 }
