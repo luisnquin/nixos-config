@@ -1,6 +1,7 @@
 mod boxes;
 mod creds;
 mod inner;
+mod mic;
 mod mitm;
 mod policy;
 mod proxy;

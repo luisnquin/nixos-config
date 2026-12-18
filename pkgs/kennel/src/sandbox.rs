@@ -111,6 +111,12 @@ async fn sandbox(
         Arc::new(proxy::Ctx::new(p, creds.clone(), mitm)?),
     ));
 
+    let mic = p
+        .mic
+        .as_deref()
+        .map(|plugin| crate::mic::start(dir, &run_home, plugin))
+        .transpose()?;
+
     let env = box_env(p, home, &creds);
     let mut a = mounts(p, home, &run_home, &tmp, project, git_dir, &bundle);
     let mut add = |xs: &[&dyn AsRef<OsStr>]| a.extend(xs.iter().map(|x| x.as_ref().to_os_string()));
@@ -132,10 +138,17 @@ async fn sandbox(
     for (k, v) in &env {
         add(&[&"--setenv", k, v]);
     }
+    if let Some((fifo, _)) = &mic {
+        add(&[&"--ro-bind", fifo, &crate::mic::FIFO]);
+    }
     add(&[&"--", &EXE, &"__inner", &SOCK]);
     a.extend(argv.iter().map(OsString::from));
 
-    supervise(&p.bwrap, &a, &files, &creds).await
+    let code = supervise(&p.bwrap, &a, &files, &creds).await;
+    if let Some((_, sock)) = mic {
+        let _ = fs::remove_file(sock);
+    }
+    code
 }
 
 fn stage(p: &Policy, home: &Path, run_home: &Path, creds: &Arc<Creds>) -> Res<Vec<FileSync>> {

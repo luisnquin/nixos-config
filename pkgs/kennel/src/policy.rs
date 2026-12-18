@@ -35,6 +35,7 @@ pub struct Policy {
     pub mask_keys: Vec<String>,
     #[serde(default)]
     pub secret_env: Vec<String>,
+    pub mic: Option<String>,
     pub log: Option<String>,
 }
 

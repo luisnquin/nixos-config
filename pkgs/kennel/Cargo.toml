@@ -10,7 +10,7 @@ getrandom = "0.3"
 http-body-util = "0.1"
 hyper = { version = "1", features = ["client", "server", "http1", "http2"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
-nix = { version = "0.30", features = ["net", "signal"] }
+nix = { version = "0.30", features = ["fs", "net", "signal"] }
 rcgen = { version = "0.14", default-features = false, features = ["pem", "aws_lc_rs"] }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 rustls-native-certs = "0.8"

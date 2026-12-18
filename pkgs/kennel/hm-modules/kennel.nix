@@ -44,6 +44,11 @@
       credentialFiles = list "JSON files whose secrets are masked inside and synced back when the agent rewrites them.";
       credentialHosts = list "Hosts whose TLS is terminated so masked secrets are replaced with real ones.";
       tokenPaths = list "Request paths on credential hosts whose request and response bodies carry tokens.";
+      mic = mkOption {
+        type = types.bool;
+        default = false;
+        description = "Give the box a default ALSA capture device fed only through $XDG_RUNTIME_DIR/kennel/<box>.mic; the host sound server stays out of reach.";
+      };
     };
   };
 
@@ -51,6 +56,7 @@
     bwrap = lib.getExe pkgs.bubblewrap;
     inherit (p) command deny rw copy secretEnv credentialFiles credentialHosts tokenPaths;
     inherit (cfg) maskKeys;
+    mic = if p.mic then "${cfg.package}/lib/libasound_module_pcm_kennel.so" else null;
       allow = cfg.allow ++ lib.optional cfg.nix "channels.nixos.org" ++ p.allow;
       ro =
         [

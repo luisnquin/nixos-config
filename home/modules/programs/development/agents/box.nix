@@ -22,6 +22,7 @@ in {
         secretEnv = ["ANTHROPIC_API_KEY"];
         copy = ["${claudeDir}/.claude.json"];
         env.CLAUDE_CONFIG_DIR = claudeDir;
+        mic = true;
         ro =
           common
           ++ shared claudeDir ["settings.json" "CLAUDE.md" "skills" "plugins" "hooks" "agents" "commands" "rules"]

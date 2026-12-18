@@ -1,6 +1,6 @@
 use crate::Res;
-use std::os::unix::process::CommandExt;
 use serde::{Deserialize, Serialize};
+use std::os::unix::process::CommandExt;
 use std::{
     collections::HashSet,
     fs,
