@@ -47,6 +47,7 @@ pub async fn run(policy: &Policy, argv: &[String], home: &Path, e: &Entry) -> Re
     let run = e.dir.join("run");
     let _ = fs::remove_dir_all(&run);
     fs::create_dir(&run)?;
+    let before = crate::boxes::store();
     let out = sandbox(
         policy,
         &argv,
@@ -57,6 +58,7 @@ pub async fn run(policy: &Policy, argv: &[String], home: &Path, e: &Entry) -> Re
         &e.dir,
     )
     .await;
+    e.record(&before);
     let _ = fs::remove_dir_all(&run);
     out
 }

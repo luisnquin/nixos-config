@@ -1,6 +1,7 @@
 use crate::Res;
 use serde::{Deserialize, Serialize};
 use std::{
+    collections::HashSet,
     fs,
     io::{BufRead, BufReader, Write},
     os::unix::fs::PermissionsExt,
@@ -104,8 +105,20 @@ impl Entry {
                 self.id
             );
         } else {
-            let _ = fs::remove_dir_all(&self.dir);
+            let _ = purge(&self.dir);
         }
+    }
+
+    pub fn record(&self, before: &HashSet<String>) {
+        let new: String = store()
+            .difference(before)
+            .map(|p| format!("/nix/store/{p}\n"))
+            .collect();
+        let _ = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(self.dir.join("store"))
+            .and_then(|mut f| f.write_all(new.as_bytes()));
     }
 
     async fn keep(&self) -> bool {
@@ -169,7 +182,7 @@ pub fn list(root: &Path) -> Vec<Entry> {
 pub fn reap(root: &Path) {
     for e in list(root) {
         if !e.meta.kept && !alive(e.meta.pid) {
-            let _ = fs::remove_dir_all(&e.dir);
+            let _ = purge(&e.dir);
         }
     }
 }
@@ -210,8 +223,34 @@ pub fn remove(root: &Path, ids: &[String]) -> Res<()> {
             eprintln!("kennel: {} is running, skipped", e.id);
             continue;
         }
-        fs::remove_dir_all(&e.dir)?;
+        purge(&e.dir)?;
         println!("removed {}", e.id);
+    }
+    Ok(())
+}
+
+pub fn store() -> HashSet<String> {
+    fs::read_dir("/nix/store").map_or_else(
+        |_| HashSet::new(),
+        |d| {
+            d.flatten()
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .filter(|n| !n.starts_with('.') && !n.ends_with(".lock"))
+                .collect()
+        },
+    )
+}
+
+fn purge(dir: &Path) -> Res<()> {
+    let paths = fs::read_to_string(dir.join("store")).unwrap_or_default();
+    fs::remove_dir_all(dir)?;
+    if !paths.trim().is_empty() {
+        let _ = std::process::Command::new("nix")
+            .args(["store", "delete", "--skip-alive"])
+            .args(paths.lines())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status();
     }
     Ok(())
 }
