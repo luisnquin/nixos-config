@@ -7,6 +7,11 @@ typeset -gA _agent_dir_flag=(
   grok --add-dir
 )
 
+typeset -gA _agent_restricted=(
+  'claude (restricted)' 'kennel claude'
+  'codex (restricted)' 'kennel codex'
+)
+
 _agent_tilde() {
   local home=${HOME%/}
   case $1 in
@@ -68,10 +73,10 @@ agent-picker() {
 
   local -a candidates=(
     'claude'
-    'kennel claude'
+    'claude (restricted)'
     'pi'
     'codex'
-    'kennel codex'
+    'codex (restricted)'
     'freebuff'
     'agent'
     'opencode'
@@ -79,9 +84,10 @@ agent-picker() {
   )
 
   local -a available=()
-  local candidate
+  local candidate run
   for candidate in "${candidates[@]}"; do
-    (( $+commands[${candidate%% *}] )) && available+=("$candidate")
+    run=${_agent_restricted[$candidate]:-$candidate}
+    (( $+commands[${candidate%% *}] && $+commands[${run%% *}] )) && available+=("$candidate")
   done
 
   local selected
@@ -92,6 +98,7 @@ agent-picker() {
     return 0
   fi
 
+  selected=${_agent_restricted[$selected]:-$selected}
   local flag=${_agent_dir_flag[$selected]}
   if [[ -z $flag ]]; then
     BUFFER="$selected"
