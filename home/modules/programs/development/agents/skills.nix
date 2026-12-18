@@ -94,8 +94,8 @@ in {
           src = pkgs.fetchFromGitHub {
             owner = "0xc000022070";
             repo = "skills";
-            rev = "374d77ced1357ae852a45b4bc2f838d0f5f37edf";
-            sha256 = "sha256-poSmtJIncaQoFzyr+7LbXM7GG1DlzZrSk9cxXOEj8PA=";
+            rev = "69e061596953498ce2fa92d6e2807e4a26190ab6";
+            sha256 = "sha256-m7a9HmIdwBPNcCYCBGYbRA5iMwTZKw4kxnP9iKlXjR4=";
           };
         } {
           plugins = [
@@ -116,6 +116,7 @@ in {
             "optimize-deps"
             "cleanup-disk"
             "sunat"
+            "perl-scripting"
           ];
         })
 
