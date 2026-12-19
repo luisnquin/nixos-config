@@ -30,6 +30,21 @@ with inputs; [
       ];
   })
   hyprdysmorphic.overlays.default
+  (_final: prev: let
+    hd = hyprdysmorphic.inputs;
+    # Each hypr flake builds in its own nixpkgs instance, so the patched
+    # toolkit has to be handed to every consumer.
+    hyprtoolkit = hd.hyprtoolkit.packages.${system}.hyprtoolkit.overrideAttrs (old: {
+      patches = (old.patches or []) ++ [./patches/hyprtoolkit/qualify-screencopy-pixel-buffer.patch];
+    });
+    hyprland-guiutils = hd.hyprland-guiutils.packages.${system}.hyprland-guiutils.override {inherit hyprtoolkit;};
+    hyprtoolkit-lua = hd.hyprland.inputs.hyprtoolkit-lua.packages.${system}.hyprtoolkit-lua.override {inherit hyprtoolkit;};
+  in {
+    hyprland = prev.hyprland.override {inherit hyprtoolkit hyprland-guiutils hyprtoolkit-lua;};
+    xdg-desktop-portal-hyprland = prev.xdg-desktop-portal-hyprland.override {inherit hyprtoolkit;};
+    hyprlauncher = prev.hyprlauncher.override {inherit hyprtoolkit;};
+    hyprscreenshot = prev.hyprscreenshot.override {inherit hyprtoolkit;};
+  })
   nixpkgs-extra.overlays.default
   agentic-flake.overlays.default
   helium.overlays.default
