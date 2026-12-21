@@ -1020,11 +1020,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797703476,
-        "narHash": "sha256-pVkAKiMG0YU8Hg0QXtXCLLdw6c3WvChUq08JA7i2B/0=",
+        "lastModified": 1797880882,
+        "narHash": "sha256-KGSUp3Am4E7IC7MqGr3aUAO3Vp5DDLgZoDdVwuhyumc=",
         "owner": "numtide",
         "repo": "llm-agents.nix",
-        "rev": "8240d2e805fb806ebf533f2a16be015cdde63dd5",
+        "rev": "084adbd0baa260d6d4f72fa9106e39b16e900736",
         "type": "github"
       },
       "original": {
