@@ -11,7 +11,8 @@ typedef struct {
 } Case;
 
 static const char RM[] = "rm target", KILL[] = "Killing by name", HUB[] = "herdr hub", CONVEX[] = "npx convex",
-                  FLAKE[] = "flake ref", PROFILE[] = "nix profile installs", POLL[] = "polling loop", SEARCH[] = "Unscoped";
+                  FLAKE[] = "flake ref", PROFILE[] = "nix profile installs", POLL[] = "polling loop", SEARCH[] = "Unscoped",
+                  MERGE[] = "git merge is banned";
 
 static const Case cases[] = {
     {RM, "rm -rf \"$X\""},
@@ -57,6 +58,15 @@ static const Case cases[] = {
     {CONVEX, "npx convex dev"},
     {CONVEX, "cd app && npx -y convex dev"},
     {NULL, "npx convexity"},
+    {MERGE, "git merge feature"},
+    {MERGE, "git merge --ff-only origin/main"},
+    {MERGE, "git merge --continue"},
+    {MERGE, "cd app && git -C sub -c merge.ff=false merge x"},
+    {MERGE, "ssh rose 'git merge x'"},
+    {NULL, "git merge --abort"},
+    {NULL, "git merge-base main HEAD"},
+    {NULL, "git log --grep merge"},
+    {NULL, "git commit -m 'git merge x'"},
     {FLAKE, "nix build path:.#foo"},
     {FLAKE, "nix eval --expr 'builtins.getFlake \"path:/x\"'"},
     {NULL, "nix build .#foo"},

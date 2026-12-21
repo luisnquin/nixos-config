@@ -25,6 +25,8 @@ static const char PROFILE[] =
     "nix profile installs packages the dotfiles do not declare and converts the user profile to a format "
     "that home-manager empties on every switch. Use nix run or nix shell for a one-off, or declare the "
     "package in the dotfiles.";
+static const char MERGE[] =
+    "git merge is banned. Use git rebase, git cherry-pick or git pull --rebase. Only git merge --abort is allowed.";
 static const char POLL[] =
     "Foreground polling loop refused: it shows no progress until it ends, so the user kills it. Run it "
     "with run_in_background: true (you are notified when it exits) or use the Monitor tool. For devices, "
@@ -385,6 +387,11 @@ static bool runs_convex(const char *name, const Word *w, size_t n) {
   return eq(name, "npx") && i < n && eq(w[i].text, "convex");
 }
 
+static bool merges(const char *name, const Word *w, size_t n) {
+  size_t i = skip_options(w, n, 1, "Cc");
+  return eq(name, "git") && i < n && eq(w[i].text, "merge") && !has_word(w, n, "--abort");
+}
+
 static bool removes_dynamic(const char *name, const Word *w, size_t n) {
   if (!eq(name, "rm")) return false;
   for (size_t i = 1; i < n; i++)
@@ -420,6 +427,7 @@ unsigned shell_command(const Command *c, Scope *scope) {
   if (kills_by_name(c, name, w, n, xargs)) deny(KILL);
   if (stops_hub(name, w, n)) deny(HUB);
   if (runs_convex(name, w, n)) deny(CONVEX);
+  if (merges(name, w, n)) deny(MERGE);
   if (policy.claude) check_claude_only(c, name, w, n, xargs, scope);
   descend(c, name, w, n, scope);
 
