@@ -12,6 +12,12 @@
   services.openssh.settings.AllowUsers = ["chi-builder"];
   nix.settings.allowed-users = ["chi-builder"];
 
+  # Gradle and encore daemons from builds otherwise outlive the ssh session and block reboot.
+  services.logind.settings.Login = {
+    KillUserProcesses = true;
+    KillOnlyUsers = ["chi-builder"];
+  };
+
   preservation.preserveAt."/persist".directories = [
     {
       directory = "/home/chi-builder";
