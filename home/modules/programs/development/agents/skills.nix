@@ -58,7 +58,19 @@ in {
           plugins = [
             "improve-codebase-architecture"
             "codebase-design"
+            "domain-modeling"
           ];
+        })
+      (mkSkill {
+          src = pkgs.fetchFromGitHub {
+            owner = "mattpocock";
+            repo = "skills";
+            rev = "5863806dd4e15c63174bee4e7515a4256792ecfa";
+            hash = "sha256-8xDSNA3dk6AyfiKg8XAwmb9uQMqaCI4m8ERi4TBVQ28=";
+            rootDir = "skills/productivity";
+          };
+        } {
+          plugins = ["grilling"];
         })
       (mkSkill {src = pkgs.llm-agents.herdr.src;} {
         plugins = ["herdr"];
