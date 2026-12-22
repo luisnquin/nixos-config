@@ -312,49 +312,15 @@
         inherit matcher;
       };
 
-    mkMcpServers = let
-      inherit (config.programs.mcp) servers;
-    in
-      {
-        excludeServers ? [],
-        excludeTools ? {},
-        snakeCase ? false,
-        normalizeServerUrl ? false,
-      }: let
-        applyToolExclusions = name: server: let
-          excluded = excludeTools.${name} or [];
-          disabledTools = server.disabledTools or [];
-          nextDisabledTools = lib.unique (disabledTools ++ excluded);
-        in
-          server
-          // lib.optionalAttrs (nextDisabledTools != []) {
-            disabledTools = nextDisabledTools;
-          };
-
-        applyMappings = server:
-          (
-            if snakeCase
-            then
-              builtins.removeAttrs server ["disabledTools"]
-              // lib.optionalAttrs (server ? disabledTools) {
-                disabled_tools = server.disabledTools;
-              }
-            else lib.hm.mcp.addType server
-          )
-          // lib.optionalAttrs normalizeServerUrl (
-            lib.optionalAttrs (server ? url && !(server ? serverUrl)) {
-              serverUrl = server.url;
-            }
-          );
-
-        cleanServer = server:
-          lib.filterAttrs (_: value: value != null && value != [] && value != {}) server;
-
-        transformServer = name: server:
-          cleanServer (applyMappings (applyToolExclusions name server));
-      in
-        lib.mapAttrs transformServer (
-          builtins.removeAttrs servers excludeServers
-        );
+    mkMcpServers = {
+      addType ? true,
+    }:
+      lib.mapAttrs (_: server:
+        lib.filterAttrs (_: value: value != null && value != [] && value != {}) (
+          if addType
+          then lib.hm.mcp.addType server
+          else server
+        ))
+      config.programs.mcp.servers;
   };
 }

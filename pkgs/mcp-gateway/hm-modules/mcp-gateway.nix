@@ -83,7 +83,7 @@
       disabledTools = mkOption {
         type = types.listOf types.str;
         default = config.package.passthru.mcp.disabledTools or [];
-        description = "Tool names hidden by clients, carried onto the generated client entries.";
+        description = "Tool names the gateway leaves out of tool lists and refuses to call.";
       };
 
       requires = mkOption {
@@ -126,6 +126,7 @@
             idle_seconds = server.idleSeconds;
             notifications = server.notifications;
             reap_when_idle = server.reapWhenIdle;
+            disabled_tools = server.disabledTools;
           }
           // lib.optionalAttrs (server.requires.anyFileExists != []) {
             requires.any_file_exists = server.requires.anyFileExists;
@@ -202,15 +203,11 @@ in {
     programs.mcp = {
       enable = true;
       servers = builtins.listToAttrs (map (server:
-          lib.nameValuePair server.name ({
-              command = lib.getExe cfg.package;
-              args = [server.name];
-              startup_timeout_sec = server.startupTimeoutSeconds;
-            }
-            // lib.optionalAttrs (server.disabledTools != []) {
-              inherit (server) disabledTools;
-              disabled_tools = server.disabledTools;
-            }))
+          lib.nameValuePair server.name {
+            command = lib.getExe cfg.package;
+            args = [server.name];
+            startup_timeout_sec = server.startupTimeoutSeconds;
+          })
         servers);
     };
 

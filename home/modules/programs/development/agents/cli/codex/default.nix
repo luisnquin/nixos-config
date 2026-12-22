@@ -37,7 +37,7 @@ in {
       analytics.enabled = false;
       feedback.enabled = false;
       mcp_servers = kit.mkMcpServers {
-        snakeCase = true;
+        addType = false;
       };
 
       agents = {

@@ -70,6 +70,7 @@ struct Routing {
     clients: Arc<Mutex<HashMap<ClientId, Registration>>>,
     writer: Arc<Mutex<ChildStdin>>,
     policy: NotificationPolicy,
+    disabled_tools: Vec<String>,
 }
 
 enum PendingRequest {
@@ -352,6 +353,21 @@ impl Runtime {
             .cloned()
             .ok_or(BridgeError::UnknownClient)?;
 
+        if method == "tools/call"
+            && let Some(tool) = message.pointer("/params/name").and_then(Value::as_str)
+            && self
+                .definition
+                .disabled_tools
+                .iter()
+                .any(|name| name == tool)
+        {
+            if let Some(id) = message.get("id").cloned() {
+                let refusal = rpc_error(id, -32602, &format!("tool {tool} is disabled"));
+                let _ = registration.sender.send(refusal);
+            }
+            return Ok(());
+        }
+
         compat::adapt_request(&method, connection.upstream(), &message).map_err(|error| {
             tracing::warn!(
                 mcp.event = "contract_rejected",
@@ -608,6 +624,7 @@ impl Connection {
             clients,
             writer: Arc::clone(&writer),
             policy: definition.notifications,
+            disabled_tools: definition.disabled_tools.clone(),
         });
         let dead = Arc::new(AtomicBool::new(false));
 
@@ -922,6 +939,18 @@ impl Routing {
                 version,
                 ..
             } => {
+                if method == "tools/list"
+                    && let Some(tools) = message
+                        .pointer_mut("/result/tools")
+                        .and_then(Value::as_array_mut)
+                {
+                    tools.retain(|tool| {
+                        !self
+                            .disabled_tools
+                            .iter()
+                            .any(|name| tool["name"] == **name)
+                    });
+                }
                 if let Err(error) = translate_for_client(
                     &self.server,
                     client_id,

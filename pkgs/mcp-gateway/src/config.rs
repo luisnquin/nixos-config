@@ -30,6 +30,8 @@ pub struct Server {
     pub reap_when_idle: bool,
     #[serde(default)]
     pub requires: Option<Requires>,
+    #[serde(default)]
+    pub disabled_tools: Vec<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]

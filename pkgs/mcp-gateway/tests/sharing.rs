@@ -353,6 +353,34 @@ fn idle_traffic_reaps_the_connection_and_use_respawns_it() {
     );
 }
 
+#[test]
+fn a_disabled_tool_is_neither_listed_nor_callable() {
+    let gateway = Gateway::start_with("2025-06-18", json!({"disabled_tools": ["echo"]}));
+
+    let mut client = gateway.client();
+    client.initialize("2025-06-18");
+
+    let tools = client.request(json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}));
+    assert!(
+        !tools["result"]["tools"]
+            .as_array()
+            .expect("a tool list")
+            .iter()
+            .any(|tool| tool["name"] == "echo"),
+        "a disabled tool must not be listed: {tools}"
+    );
+
+    let refused = client.request(call("echo", "no", json!(2)));
+    assert_eq!(refused["id"], json!(2));
+    assert_eq!(refused["error"]["code"], json!(-32602), "{refused}");
+
+    let other = client.request(call("link", "", json!(3)));
+    assert_eq!(
+        other["result"]["content"][0]["type"],
+        json!("resource_link")
+    );
+}
+
 fn call(tool: &str, marker: &str, id: Value) -> Value {
     json!({
         "jsonrpc": "2.0",
