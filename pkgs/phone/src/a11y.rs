@@ -161,7 +161,7 @@ impl Bounds {
         (self.y2 - self.y1).max(0)
     }
 
-    fn area(&self) -> i64 {
+    pub fn area(&self) -> i64 {
         ((self.x2 - self.x1) as i64).max(0) * ((self.y2 - self.y1) as i64).max(0)
     }
 
@@ -895,7 +895,7 @@ impl std::fmt::Display for Ambiguous {
 impl std::error::Error for Ambiguous {}
 
 #[derive(Debug)]
-pub struct Missing(String);
+pub struct Missing(pub String);
 
 impl std::fmt::Display for Missing {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
@@ -1075,7 +1075,7 @@ pub fn partial(nodes: &[Node], needle: &str) -> bool {
         .strip_prefix('@')
         .is_some_and(|n| n.parse::<usize>().is_ok());
 
-    !indexed && !nodes.iter().any(|n| n.answers(needle))
+    !indexed && crate::cli::parse_point(needle).is_err() && !nodes.iter().any(|n| n.answers(needle))
 }
 
 fn listed(nodes: &[&Node]) -> String {
@@ -1648,23 +1648,29 @@ const KEYS: &str = "APP_SWITCH BACK CALL CAMERA DEL DPAD_CENTER DPAD_DOWN DPAD_L
 
 const HIDE_KEYBOARD: &str = "HIDE_KEYBOARD";
 
-fn keycode(name: &str) -> Result<String> {
+pub fn key_name(name: &str) -> String {
     let name = name.trim().to_uppercase().replace('-', "_");
-    let name = match name.strip_prefix("KEYCODE_").unwrap_or(&name) {
-        "BACKSPACE" => "DEL",
+
+    match name.strip_prefix("KEYCODE_").unwrap_or(&name) {
+        "BACKSPACE" | "DELETE" => "DEL",
         "RETURN" => "ENTER",
         "ESC" => "ESCAPE",
         "HIDE" => HIDE_KEYBOARD,
         other => other,
-    };
+    }
+    .to_string()
+}
+
+fn keycode(name: &str) -> Result<String> {
+    let name = key_name(name);
 
     if name.parse::<u16>().is_ok() || KEYS.split_whitespace().any(|key| key == name) {
-        return Ok(name.to_string());
+        return Ok(name);
     }
 
     let near: Vec<&str> = KEYS
         .split_whitespace()
-        .filter(|key| key.contains(name) || name.contains(key))
+        .filter(|key| key.contains(&name) || name.contains(key))
         .collect();
 
     if near.is_empty() {
@@ -2138,6 +2144,7 @@ mod tests {
         assert_eq!(keycode("KEYCODE_HOME").unwrap(), "HOME");
         assert_eq!(keycode("66").unwrap(), "66", "a raw code reaches the rest");
         assert_eq!(keycode("backspace").unwrap(), "DEL", "never BACK, which leaves the form");
+        assert_eq!(keycode("delete").unwrap(), "DEL");
 
         let err = keycode("voluem_up").unwrap_err().to_string();
         assert!(err.contains("unknown key"), "{err}");

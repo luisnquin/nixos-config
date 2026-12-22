@@ -1913,7 +1913,13 @@ async fn find(s: &Session, what: &str) -> Result<(a11y::Screen, a11y::Node)> {
         *s.read.borrow_mut() = Some(screen.clone());
         let late = began.elapsed() >= APPEAR_GRACE;
 
-        match s.pick(&screen, what).cloned() {
+        let picked = match cli::parse_point(what) {
+            Ok(at) => field_at(&screen, at)
+                .ok_or_else(|| a11y::Missing(format!("nothing on screen at {what}")).into()),
+            Err(_) => s.pick(&screen, what),
+        };
+
+        match picked.cloned() {
             Ok(node) if !s.acted.get() || seen == Some(node.bounds) || late => {
                 return Ok((screen, node));
             }
@@ -1946,6 +1952,15 @@ fn related(a: &a11y::Node, b: &a11y::Node) -> bool {
 
 fn editable(node: &a11y::Node) -> bool {
     node.class.contains("EditText") || node.class.contains("TextField") || !node.hint.is_empty()
+}
+
+fn field_at(screen: &a11y::Screen, at: (i32, i32)) -> Option<&a11y::Node> {
+    screen
+        .nodes
+        .iter()
+        .filter(|n| editable(n) && n.bounds.holds(at))
+        .min_by_key(|n| n.bounds.area())
+        .or_else(|| screen.under(at))
 }
 
 /// Flutter reports focus on its host view, a container around every field, so
@@ -3432,6 +3447,19 @@ mod tests {
 
         let held = typed_into(&labelled("old", 300), &labelled("oldnew", 300), "new").unwrap_err();
         assert!(held.to_string().contains("cannot clear"), "{held}");
+    }
+
+    #[test]
+    fn a_fill_at_a_point_takes_the_field_there_over_the_label_drawn_in_it() {
+        let field = a11y::Node { class: "android.widget.EditText".to_string(), ..labelled("", 300) };
+        let mut label = labelled("Password", 310);
+        label.bounds.y2 = 330;
+        let screen = a11y::Screen { nodes: vec![field, label, labelled("Log in", 500)], keyboard: None, panel: None };
+
+        assert_eq!(field_at(&screen, (50, 320)).unwrap().class, "android.widget.EditText");
+        assert_eq!(field_at(&screen, (50, 520)).unwrap().text, "Log in");
+        assert!(field_at(&screen, (50, 900)).is_none());
+        assert!(!a11y::partial(&screen.nodes, "50,320"));
     }
 
     #[test]

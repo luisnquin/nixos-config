@@ -306,8 +306,7 @@ const KEYS: &[(&str, &str)] = &[
 ];
 
 fn button(name: &str) -> Result<&'static str> {
-    let name = name.trim().to_lowercase();
-    let name = name.strip_prefix("keycode_").unwrap_or(&name);
+    let name = crate::a11y::key_name(name).to_lowercase();
 
     match KEYS.iter().find(|(android, _)| *android == name) {
         Some((_, ios)) => Ok(ios),
@@ -566,6 +565,8 @@ mod tests {
         assert_eq!(button("home").unwrap(), "home");
         assert_eq!(button("KEYCODE_VOLUME_UP").unwrap(), "volume-up");
         assert_eq!(button("app_switch").unwrap(), "app-switcher");
+        assert_eq!(button("backspace").unwrap(), "delete");
+        assert_eq!(button("delete").unwrap(), "delete");
     }
 
     fn shim(dir: &std::path::Path, name: &str) {
