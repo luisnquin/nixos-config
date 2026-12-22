@@ -95,6 +95,34 @@ args @ {
     hl.timer(follow_ac, { timeout = 2000, type = "repeat" })
   '';
 
+  dropsAboveLittleZen = ''
+    local function raise_drops(w, focus)
+      if w == nil or w.initial_title ~= "Little Zen" then
+        return
+      end
+
+      for _, class in ipairs({ "ghostty.tmux", "ghostty.herdr" }) do
+        local drop = hl.get_window("class:^" .. class .. "$")
+        if drop ~= nil and drop.workspace ~= nil and not drop.workspace.special then
+          hl.dispatch(hl.dsp.window.alter_zorder({ mode = "top", window = drop }))
+          if focus then
+            hl.dispatch(hl.dsp.focus({ window = drop }))
+          end
+        end
+      end
+    end
+
+    hl.on("window.open", function(w)
+      raise_drops(w, true)
+    end)
+    hl.on("window.active", function(w)
+      raise_drops(w, false)
+    end)
+    hl.bind("mouse:272", function()
+      raise_drops(hl.get_active_window(), false)
+    end, { release = true, non_consuming = true })
+  '';
+
   pinentryClass = "ghostty.pinentry-gate";
 
   on = event: fn: {_args = [event (mkLuaInline fn)];};
@@ -148,7 +176,7 @@ in {
   wayland.windowManager.hyprland = {
     enable = true;
     configType = "lua";
-    extraConfig = extWorkspace + primaryOnBattery;
+    extraConfig = extWorkspace + primaryOnBattery + dropsAboveLittleZen;
     portalPackage = null;
 
     settings = {
@@ -361,6 +389,14 @@ in {
           size = "640 360";
           float = true;
           pin = true;
+        }
+        {
+          name = "little-zen-float";
+          match = {
+            class = "^zen-beta$";
+            initial_title = "^Little Zen$";
+          };
+          float = true;
         }
         {
           name = "steam-xwayland-fake-fullscreen";
