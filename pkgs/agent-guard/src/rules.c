@@ -42,7 +42,7 @@ static const Wrapper wrappers[] = {
     {"builtin", "", 0},         {"exec", "a", 0},    {"time", "fo", 0},      {"nice", "n", 0},
     {"ionice", "cnpPu", 0},     {"nohup", "", 0},    {"setsid", "", 0},      {"stdbuf", "ioe", 0},
     {"timeout", "ks", 1},       {"watch", "nq", 0},  {"xargs", "adEILnPs", 0}, {"rtk", "", 0},
-    {"flock", "wE", 1},
+    {"flock", "wE", 1},         {"direnv", "", 2},
 };
 
 typedef struct {
