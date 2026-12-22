@@ -2,4 +2,4 @@
 
 Inspect code with Read/Grep/Glob, not shell `sed`/`cat`/`head`/`tail`. Shell stays allowed for all other tooling.
 
-The codebase-memory-mcp tools are deferred and fail until loaded: run ToolSearch with keyword "codebase-memory graph" before list_projects.
+The codebase-memory-mcp tools may be deferred. Look them up with the session's tool search (query "codebase-memory graph") before calling list_projects.
