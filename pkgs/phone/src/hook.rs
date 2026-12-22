@@ -14,7 +14,6 @@ const SEPARATORS: &[char] = &['|', ';', '&', '\n', '(', ')', '`', '\'', '"'];
 pub enum Harness {
     Claude,
     Codex,
-    Cursor,
 }
 
 pub fn run(harness: Harness) {
@@ -31,24 +30,19 @@ fn respond(harness: Harness, input: &str) -> Option<String> {
     let command = command_of(&event);
 
     if command.as_deref().is_some_and(clears) {
-        return Some(match harness {
-            Harness::Cursor => json!({"additional_context": CLEAR}).to_string(),
-            _ => json!({"hookSpecificOutput": {
+        return Some(
+            json!({"hookSpecificOutput": {
                 "hookEventName": "PreToolUse",
                 "permissionDecision": "deny",
                 "permissionDecisionReason": CLEAR,
             }})
             .to_string(),
-        });
+        );
     }
 
     let hit = command.as_deref().and_then(nudge);
 
     match harness {
-        Harness::Cursor => Some(match hit {
-            Some(nudge) => json!({"additional_context": nudge}).to_string(),
-            None => "{}".to_string(),
-        }),
         Harness::Codex => hit.map(|nudge| specific(Map::new(), Some(nudge)).to_string()),
         Harness::Claude => claude(&event, command.as_deref(), hit),
     }
@@ -441,7 +435,6 @@ mod tests {
     fn misses_and_garbage_stay_silent() {
         for input in ["", "not json", "{}", r#"{"tool_input":{"command":"ls"}}"#, r#"{"tool_input":{"command":42}}"#] {
             assert_eq!(respond(Harness::Claude, input), None);
-            assert_eq!(respond(Harness::Cursor, input).as_deref(), Some("{}"));
         }
     }
 

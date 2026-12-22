@@ -3,8 +3,6 @@
 typeset -gA _agent_dir_flag=(
   claude --add-dir
   codex --add-dir
-  agent --add-dir
-  grok --add-dir
 )
 
 typeset -gA _agent_restricted=(
@@ -78,9 +76,7 @@ agent-picker() {
     'codex'
     'codex (restricted)'
     'freebuff'
-    'agent'
     'opencode'
-    'grok'
   )
 
   local -a available=()
