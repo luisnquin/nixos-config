@@ -77,13 +77,15 @@ fn launch(
     argv: Vec<String>,
 ) -> Res<i32> {
     let policy = config.pick(&argv[0]);
-    tokio::runtime::Builder::new_multi_thread()
+    let rt = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .enable_all()
-        .build()?
-        .block_on(async {
-            let out = sandbox::run(policy, &argv, home, &e).await;
-            e.finish(out.is_ok()).await;
-            out
-        })
+        .build()?;
+    let out = rt.block_on(async {
+        let out = sandbox::run(policy, &argv, home, &e).await;
+        e.finish(out.is_ok()).await;
+        out
+    });
+    rt.shutdown_background();
+    out
 }

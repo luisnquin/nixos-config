@@ -130,6 +130,9 @@ impl Entry {
         else {
             return self.meta.kept;
         };
+        let Ok(mut int) = signal(SignalKind::interrupt()) else {
+            return true;
+        };
         let _ = write!(
             tty,
             "kennel: box {} ({}, {}) at {}\nDelete it? [Y/n] ",
@@ -145,9 +148,6 @@ impl Entry {
             let mut s = String::new();
             BufReader::new(reader).read_line(&mut s).map(|n| (n, s))
         });
-        let Ok(mut int) = signal(SignalKind::interrupt()) else {
-            return true;
-        };
         tokio::select! {
             r = line => match r {
                 Ok(Ok((n, s))) if n > 0 => s.trim().to_ascii_lowercase().starts_with('n'),
@@ -155,7 +155,7 @@ impl Entry {
             },
             _ = int.recv() => {
                 let _ = writeln!(tty);
-                true
+                self.meta.kept
             }
         }
     }
