@@ -3,7 +3,6 @@
     ./hyprland
     ./shell
     ./awww
-    ./herdr.nix
     ./vicinae.nix
 
     ./color-picker.nix

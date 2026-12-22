@@ -3,7 +3,6 @@
   config,
   pkgs,
   lib,
-  tmuxDrop,
   ...
 }: let
   inherit (lib.generators) mkLuaInline;
@@ -95,74 +94,75 @@
   };
 
   wsKeys = ["1" "2" "3" "4" "5" "6" "7" "8" "9" "0"];
-in
-  map (dir: b "${mainMod} + ${dir}" (dsp "focus({ direction = ${toLua' dir} })")) ["left" "right" "up" "down"]
-  ++ lib.imap1 (ws: key: b "${mainMod} + ${key}" (focusWs ws)) wsKeys
-  ++ [
-    (b "${mainMod} + apostrophe" (focusWs "name:~"))
-  ]
-  ++ lib.imap1 (ws: key: b "${mainMod} + SHIFT + ${key}" (moveWs ws)) wsKeys
-  ++ [
-    (b "${mainMod} + SHIFT + apostrophe" (moveWs "name:~"))
+in {
+  wayland.windowManager.hyprland.settings.bind =
+    map (dir: b "${mainMod} + ${dir}" (dsp "focus({ direction = ${toLua' dir} })")) ["left" "right" "up" "down"]
+    ++ lib.imap1 (ws: key: b "${mainMod} + ${key}" (focusWs ws)) wsKeys
+    ++ [
+      (b "${mainMod} + apostrophe" (focusWs "name:~"))
+    ]
+    ++ lib.imap1 (ws: key: b "${mainMod} + SHIFT + ${key}" (moveWs ws)) wsKeys
+    ++ [
+      (b "${mainMod} + SHIFT + apostrophe" (moveWs "name:~"))
 
-    (b "${mainMod} + SHIFT + h" (resize (-40) 0))
-    (b "${mainMod} + SHIFT + l" (resize 40 0))
-    (b "${mainMod} + SHIFT + k" (resize 0 (-40)))
-    (b "${mainMod} + SHIFT + j" (resize 0 40))
+      (b "${mainMod} + SHIFT + h" (resize (-40) 0))
+      (b "${mainMod} + SHIFT + l" (resize 40 0))
+      (b "${mainMod} + SHIFT + k" (resize 0 (-40)))
+      (b "${mainMod} + SHIFT + j" (resize 0 40))
 
-    (b "${mainMod} + mouse_down" (focusWs "e+1"))
-    (b "${mainMod} + mouse_up" (focusWs "e-1"))
+      (b "${mainMod} + mouse_down" (focusWs "e+1"))
+      (b "${mainMod} + mouse_up" (focusWs "e-1"))
 
-    (b "${mainMod} + SPACE" (dsp ''window.float({ action = "toggle" })''))
-    (b "${mainMod} + S" (layoutMsg "togglesplit"))
+      (b "${mainMod} + SPACE" (dsp ''window.float({ action = "toggle" })''))
+      (b "${mainMod} + S" (layoutMsg "togglesplit"))
 
-    # scrolling layout: https://wiki.hypr.land/Configuring/Layouts/Scrolling-Layout/
-    (b "${mainMod} + comma" (layoutMsg "move -col"))
-    (b "${mainMod} + period" (layoutMsg "move +col"))
-    (b "${mainMod} + SHIFT + comma" (layoutMsg "swapcol l"))
-    (b "${mainMod} + SHIFT + period" (layoutMsg "swapcol r"))
-    (b "${mainMod} + CTRL + comma" (layoutMsg "colresize -conf"))
-    (b "${mainMod} + CTRL + period" (layoutMsg "colresize +conf"))
-    (b "${mainMod} + E" (layoutMsg "consume_or_expel next"))
-    (b "${mainMod} + G" (layoutMsg "fit expand"))
+      # scrolling layout: https://wiki.hypr.land/Configuring/Layouts/Scrolling-Layout/
+      (b "${mainMod} + comma" (layoutMsg "move -col"))
+      (b "${mainMod} + period" (layoutMsg "move +col"))
+      (b "${mainMod} + SHIFT + comma" (layoutMsg "swapcol l"))
+      (b "${mainMod} + SHIFT + period" (layoutMsg "swapcol r"))
+      (b "${mainMod} + CTRL + comma" (layoutMsg "colresize -conf"))
+      (b "${mainMod} + CTRL + period" (layoutMsg "colresize +conf"))
+      (b "${mainMod} + E" (layoutMsg "consume_or_expel next"))
+      (b "${mainMod} + G" (layoutMsg "fit expand"))
 
-    (b "${mainMod} + SHIFT + W" (dsp "window.close()"))
-    (b "${mainMod} + SHIFT + MINUS" (dsp ''window.pseudo({ action = "toggle" })''))
-    (b "${mainMod} + F" (dsp ''window.fullscreen({ action = "toggle" })''))
+      (b "${mainMod} + SHIFT + W" (dsp "window.close()"))
+      (b "${mainMod} + SHIFT + MINUS" (dsp ''window.pseudo({ action = "toggle" })''))
+      (b "${mainMod} + F" (dsp ''window.fullscreen({ action = "toggle" })''))
 
-    (b "${mainMod} + RETURN" (dspExec (lib.getExe config.programs.ghostty.package)))
-    (b "XF86AudioMicMute" (sound "--toggle-mic"))
-    (b "XF86AudioMute" (sound "--toggle-vol"))
-    (b "SHIFT + XF86AudioMute" (hyprstfu "-mute-all"))
-    (b "XF86AudioLowerVolume" (sound "--dec"))
-    (b "XF86AudioRaiseVolume" (sound "--inc"))
-    (b "${mainMod} + XF86AudioRaiseVolume" (sound "--inc --unleashed"))
-    (b "XF86MonBrightnessDown" (brightness "--dec"))
-    (b "XF86MonBrightnessUp" (brightness "--inc"))
-    (b "${mainMod} + Q" (dspExec (toString vicinaeApps)))
-    (b "${mainMod} + SHIFT + E" (dspExec (lib.getExe pkgs.bemoji)))
-    (b "${mainMod} + SHIFT + R" (dspExec "${hyprctlCmd} reload"))
-    (b "${mainMod} + M" (dspExec (lib.getExe pkgs.hyprstfu)))
-    (b "${mainMod} + SHIFT + M" (hyprstfu "-unmute-all"))
-    (b "${mainMod} + SHIFT + XF86AudioLowerVolume" (hyprstfu "-volume 5-"))
-    (b "${mainMod} + SHIFT + XF86AudioRaiseVolume" (hyprstfu "-volume 5+"))
-    (b "${mainMod} + K" tmuxDrop.toggle)
+      (b "${mainMod} + RETURN" (dspExec (lib.getExe config.programs.ghostty.package)))
+      (b "XF86AudioMicMute" (sound "--toggle-mic"))
+      (b "XF86AudioMute" (sound "--toggle-vol"))
+      (b "SHIFT + XF86AudioMute" (hyprstfu "-mute-all"))
+      (b "XF86AudioLowerVolume" (sound "--dec"))
+      (b "XF86AudioRaiseVolume" (sound "--inc"))
+      (b "${mainMod} + XF86AudioRaiseVolume" (sound "--inc --unleashed"))
+      (b "XF86MonBrightnessDown" (brightness "--dec"))
+      (b "XF86MonBrightnessUp" (brightness "--inc"))
+      (b "${mainMod} + Q" (dspExec (toString vicinaeApps)))
+      (b "${mainMod} + SHIFT + E" (dspExec (lib.getExe pkgs.bemoji)))
+      (b "${mainMod} + SHIFT + R" (dspExec "${hyprctlCmd} reload"))
+      (b "${mainMod} + M" (dspExec (lib.getExe pkgs.hyprstfu)))
+      (b "${mainMod} + SHIFT + M" (hyprstfu "-unmute-all"))
+      (b "${mainMod} + SHIFT + XF86AudioLowerVolume" (hyprstfu "-volume 5-"))
+      (b "${mainMod} + SHIFT + XF86AudioRaiseVolume" (hyprstfu "-volume 5+"))
 
-    (b "${mainMod} + SHIFT + Print" (dspExec (withMesaEgl "${lib.getExe' pkgs.util-linux "flock"} -no \"$XDG_RUNTIME_DIR/hyprscreenshot.lock\" ${lib.getExe pkgs.hyprscreenshot} --notify")))
-    (b "${mainMod} + Print" (dspExec "${grimblastCmd} --notify copy active"))
-    (b "Print" (dspExec (toString hyprPrintScreen)))
-    (b "${mainMod} + SHIFT + C" (dspExec "${vicinaeCmd} deeplink vicinae://launch/clipboard/history"))
-    (b "${mainMod} + C" (clip "C" "CTRL SHIFT"))
-    (b "${mainMod} + V" (clip "V" "CTRL SHIFT"))
-    (b "${mainMod} + X" (clip "X" "CTRL"))
+      (b "${mainMod} + SHIFT + Print" (dspExec (withMesaEgl "${lib.getExe' pkgs.util-linux "flock"} -no \"$XDG_RUNTIME_DIR/hyprscreenshot.lock\" ${lib.getExe pkgs.hyprscreenshot} --notify")))
+      (b "${mainMod} + Print" (dspExec "${grimblastCmd} --notify copy active"))
+      (b "Print" (dspExec (toString hyprPrintScreen)))
+      (b "${mainMod} + SHIFT + C" (dspExec "${vicinaeCmd} deeplink vicinae://launch/clipboard/history"))
+      (b "${mainMod} + C" (clip "C" "CTRL SHIFT"))
+      (b "${mainMod} + V" (clip "V" "CTRL SHIFT"))
+      (b "${mainMod} + X" (clip "X" "CTRL"))
 
-    (b "CTRL + SHIFT + braceleft" (dspExec (pctlFallback "position 5-")))
-    (b "CTRL + SHIFT + braceright" (dspExec (pctlFallback "position 5+")))
-    (b "${mainMod} + SHIFT + braceright" (dspExec (pctlFallback "next")))
-    (b "${mainMod} + SHIFT + braceleft" (dspExec (pctlFallback "previous")))
-    (b "${mainMod} + Pause" (dspExec "${pctlCmd} play-pause --player=spotify"))
-    (b "${mainMod} + Delete" (dspExec "${pctlCmd} play-pause --all-players --ignore-player=spotify"))
+      (b "CTRL + SHIFT + braceleft" (dspExec (pctlFallback "position 5-")))
+      (b "CTRL + SHIFT + braceright" (dspExec (pctlFallback "position 5+")))
+      (b "${mainMod} + SHIFT + braceright" (dspExec (pctlFallback "next")))
+      (b "${mainMod} + SHIFT + braceleft" (dspExec (pctlFallback "previous")))
+      (b "${mainMod} + Pause" (dspExec "${pctlCmd} play-pause --player=spotify"))
+      (b "${mainMod} + Delete" (dspExec "${pctlCmd} play-pause --all-players --ignore-player=spotify"))
 
-    (bm "${mainMod} + mouse:272" (dsp "window.drag()"))
-    (bm "${mainMod} + mouse:273" (dsp "window.resize()"))
-  ]
+      (bm "${mainMod} + mouse:272" (dsp "window.drag()"))
+      (bm "${mainMod} + mouse:273" (dsp "window.resize()"))
+    ];
+}
