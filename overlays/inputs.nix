@@ -37,10 +37,14 @@ with inputs; [
     hyprtoolkit = hd.hyprtoolkit.packages.${system}.hyprtoolkit.overrideAttrs (old: {
       patches = (old.patches or []) ++ [./patches/hyprtoolkit/qualify-screencopy-pixel-buffer.patch];
     });
+    libinput = prev.libinput.overrideAttrs (old: {
+      patches = (old.patches or []) ++ [./patches/libinput/ignore-hovering-former-palms.patch];
+    });
+    aquamarine = hd.aquamarine.packages.${system}.aquamarine.override {inherit libinput;};
     hyprland-guiutils = hd.hyprland-guiutils.packages.${system}.hyprland-guiutils.override {inherit hyprtoolkit;};
     hyprtoolkit-lua = hd.hyprland.inputs.hyprtoolkit-lua.packages.${system}.hyprtoolkit-lua.override {inherit hyprtoolkit;};
   in {
-    hyprland = prev.hyprland.override {inherit hyprtoolkit hyprland-guiutils hyprtoolkit-lua;};
+    hyprland = prev.hyprland.override {inherit aquamarine libinput hyprtoolkit hyprland-guiutils hyprtoolkit-lua;};
     xdg-desktop-portal-hyprland = prev.xdg-desktop-portal-hyprland.override {inherit hyprtoolkit;};
     hyprlauncher = prev.hyprlauncher.override {inherit hyprtoolkit;};
     hyprscreenshot = prev.hyprscreenshot.override {inherit hyprtoolkit;};
