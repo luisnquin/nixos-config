@@ -509,10 +509,8 @@ static char *typed_dir(const char *query) {
   return *path == '/' && is_dir(path) && !strchr(path, '\t') ? realpath(path, NULL) : NULL;
 }
 
-static char *pick_workspace(const Agent *agent) {
-  char *here = getcwd(NULL, 0), *checked;
-  if (!here) die("getcwd");
-  List resumes = agent->resumes(here);
+static char *pick_workspace(const Agent *agent, const char *here) {
+  char *checked;
   List ranked = ranked_dirs(here), sel = {0};
   bool recent = true;
   size_t pos = 1;
@@ -522,7 +520,6 @@ static char *pick_workspace(const Agent *agent) {
     push(&args, fmt("--prompt=%s (%s) > ", agent->cmd, shorten(here)));
     if (recent) {
       rows = recent_rows(here);
-      for (size_t i = 0; i < resumes.n; i++) push(&rows, resumes.v[i]);
       push(&args, "--ansi");
       push(&args, fmt("--cursor=%zu", pos));
       push(&args, "--expect=left,right,ctrl-d,ctrl-r");
@@ -536,7 +533,6 @@ static char *pick_workspace(const Agent *agent) {
     }
     Choice c;
     if (!ask(args, &rows, &c)) return NULL;
-    bool resume = recent && c.row && has(&resumes, c.row);
 
     if (eq(c.key, "left") || eq(c.key, "right")) {
       if (!recent) sel = c.dirs;
@@ -547,10 +543,9 @@ static char *pick_workspace(const Agent *agent) {
     if (eq(c.key, "ctrl-d") || eq(c.key, "ctrl-r")) {
       if (!c.row) continue;
       pos = find(&rows, c.row) + 1;
-      if (!resume) record(here, eq(c.key, "ctrl-d") ? DEL : TINT, &c.dirs);
+      record(here, eq(c.key, "ctrl-d") ? DEL : TINT, &c.dirs);
       continue;
     }
-    if (resume) return fmt("%s %s", agent->resume, quote(c.dirs.v[0]));
 
     char *typed = typed_dir(c.query);
     if (typed) {
@@ -561,6 +556,19 @@ static char *pick_workspace(const Agent *agent) {
     }
     if (c.row) return launch(agent, here, &c.dirs);
   }
+}
+
+static char *pick_conversation(const Agent *agent) {
+  char *here = getcwd(NULL, 0), *row;
+  if (!here) die("getcwd");
+  List rows = agent->resumes(here);
+  if (!rows.n) return pick_workspace(agent, here);
+  insert(&rows, 0, "new");
+  List args = split("winnow --delimiter=\t --with-nth=1 --height=10", " ");
+  push(&args, fmt("--prompt=%s (%s) > ", agent->cmd, shorten(here)));
+  if (run(args, fmt("%s\n", join(&rows, 0, "\n")), &row)) return NULL;
+  char *id = strchr(row, '\t');
+  return id ? fmt("%s %s", agent->resume, quote(id + 1)) : pick_workspace(agent, here);
 }
 
 int main(void) {
@@ -581,7 +589,7 @@ int main(void) {
   if (run(args, fmt("%s\n", join(&labels, 0, "\n")), &label)) return 1;
 
   for (size_t i = 0; i < count; i++)
-    if (eq(label, agents[i].label)) cmd = agents[i].dir_flag ? pick_workspace(&agents[i]) : fmt("%s", agents[i].cmd);
+    if (eq(label, agents[i].label)) cmd = agents[i].dir_flag ? pick_conversation(&agents[i]) : fmt("%s", agents[i].cmd);
   if (!cmd) return 1;
   return puts(cmd) == EOF || fflush(stdout) ? 2 : 0;
 }

@@ -47,19 +47,20 @@ check pi '|^pi'
 check 'exit 1' abort
 check 'exit 1' '|^claude$' abort
 check 'claude --resume two' '|^claude$' '|^↻ renamed'
+[ "$(head -n 1 "$t/rows")" = new ]
 check 'claude --resume one' '|^claude$' '|^↻ old'
 if grep -e headless -e codex -e "$(printf '\033')\[31m" "$t/rows"; then exit 1; fi
 check 'codex resume cx' '|^codex$' '|^↻'
 [ "$(grep -c '^↻' "$t/rows")" = 1 ]
 [ ! -e "$state" ]
 
-check claude '|^claude$' '|◎'
-check "claude --add-dir ~/'a b'" '|^claude$' '||~/a b' '|a b'
-check "claude --add-dir ~/'a b'" '|^claude$' 'ctrl-r|a b' '|^.*+ a b'
+check claude '|^claude$' '|^new$' '|◎'
+if grep '^↻' "$t/rows"; then exit 1; fi
+check "claude --add-dir ~/'a b'" '|^claude$' '|^new$' '||~/a b' '|a b'
+check "claude --add-dir ~/'a b'" '|^claude$' '|^new$' 'ctrl-r|a b' '|^.*+ a b'
 grep -q "	2:1	$t/home/a b\$" "$state"
-before=$(cat "$state")
-check 'exit 1' '|^claude$' 'ctrl-d|^↻' abort
-[ "$(cat "$state")" = "$before" ]
-check 'exit 1' '|^claude$' 'ctrl-d|a b' abort
+check 'exit 1' '|^claude$' '|^new$' 'ctrl-d|a b' abort
 [ "$(cat "$state")" = "$here	1" ]
+rm "$project"/*
+check claude '|^claude$' '|◎'
 echo ok
