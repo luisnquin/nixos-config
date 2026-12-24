@@ -64,6 +64,9 @@ fn main() {
         writeln!(stdout, "{{\"jsonrpc\":\"2.0\",\"id\":{id},{payload}}}").expect("write response");
         stdout.flush().expect("flush response");
     }
+
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    std::fs::write(format!("{spawn_log}.closed"), "").expect("record clean exit");
 }
 
 fn tool_payload(line: &str) -> String {

@@ -8,12 +8,15 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{ChildStdin, Command};
-use tokio::sync::{Mutex, mpsc, oneshot};
+use tokio::sync::{Mutex, Notify, mpsc, oneshot};
 use tokio::task::JoinHandle;
 use tokio::time::{sleep, timeout};
 
 use crate::compat::{self, CompatError, Version};
 use crate::config::{NotificationPolicy, Server};
+
+/// Outlasts the 5 s chrome-devtools-mcp allows itself to close its browser.
+const SHUTDOWN_GRACE: Duration = Duration::from_secs(10);
 
 pub type ClientId = u64;
 pub type ClientSender = mpsc::UnboundedSender<Value>;
@@ -51,13 +54,12 @@ struct RuntimeState {
 }
 
 struct Connection {
-    writer: Arc<Mutex<ChildStdin>>,
+    writer: Arc<Mutex<Option<ChildStdin>>>,
     routing: Arc<Routing>,
     dead: Arc<AtomicBool>,
     started: Instant,
     last_activity_ms: Arc<AtomicU64>,
-    reader_task: JoinHandle<()>,
-    process_task: JoinHandle<()>,
+    stop: Arc<Notify>,
     reaper_task: Option<JoinHandle<()>>,
 }
 
@@ -68,7 +70,7 @@ struct Routing {
     pending: Mutex<HashMap<u64, PendingRequest>>,
     request_ids: Mutex<HashMap<RequestKey, u64>>,
     clients: Arc<Mutex<HashMap<ClientId, Registration>>>,
-    writer: Arc<Mutex<ChildStdin>>,
+    writer: Arc<Mutex<Option<ChildStdin>>>,
     policy: NotificationPolicy,
     disabled_tools: Vec<String>,
 }
@@ -334,8 +336,11 @@ impl Runtime {
             return self.forward_synthetic(client_id, message).await;
         }
 
-        let connection = self.connection().await?;
-        connection.touch();
+        let mut connection = self.connection().await?;
+        if !connection.touch().await {
+            connection = self.connection().await?;
+            connection.touch().await;
+        }
         let method = message
             .get("method")
             .and_then(Value::as_str)
@@ -614,7 +619,7 @@ impl Connection {
         let mut child = command.spawn().map_err(BridgeError::Spawn)?;
         let stdin = child.stdin.take().ok_or(BridgeError::MissingPipe)?;
         let stdout = child.stdout.take().ok_or(BridgeError::MissingPipe)?;
-        let writer = Arc::new(Mutex::new(stdin));
+        let writer = Arc::new(Mutex::new(Some(stdin)));
         let routing = Arc::new(Routing {
             server: server.to_owned(),
             canonical,
@@ -630,7 +635,7 @@ impl Connection {
 
         let reader_routing = Arc::clone(&routing);
         let reader_dead = Arc::clone(&dead);
-        let reader_task = tokio::spawn(async move {
+        tokio::spawn(async move {
             let mut lines = BufReader::new(stdout).lines();
             loop {
                 match lines.next_line().await {
@@ -648,19 +653,27 @@ impl Connection {
 
         let started = Instant::now();
         let last_activity_ms = Arc::new(AtomicU64::new(0));
-        let (kill_sender, kill_receiver) = oneshot::channel::<()>();
+        let stop = Arc::new(Notify::new());
 
         let process_dead = Arc::clone(&dead);
-        let process_task = tokio::spawn(async move {
+        let process_stop = Arc::clone(&stop);
+        let process_writer = Arc::clone(&writer);
+        tokio::spawn(async move {
             tokio::select! {
                 status = child.wait() => match status {
                     Ok(status) => tracing::warn!(%status, "MCP server exited"),
                     Err(error) => tracing::warn!(%error, "failed to wait for MCP server"),
                 },
-                // A dropped sender disables this branch, leaving the wait in place.
-                Ok(()) = kill_receiver => {
-                    let _ = child.start_kill();
-                    let _ = child.wait().await;
+                () = process_stop.notified() => {
+                    let closed = timeout(SHUTDOWN_GRACE, async {
+                        process_writer.lock().await.take();
+                        child.wait().await
+                    })
+                    .await;
+                    if closed.is_err() {
+                        tracing::warn!("MCP server ignored stdin closing; killing it");
+                        let _ = child.kill().await;
+                    }
                 }
             }
             process_dead.store(true, Ordering::Release);
@@ -672,28 +685,30 @@ impl Connection {
             let dead = Arc::clone(&dead);
             let last_activity_ms = Arc::clone(&last_activity_ms);
             let routing = Arc::clone(&routing);
+            let stop = Arc::clone(&stop);
             tokio::spawn(async move {
-                let mut kill_sender = Some(kill_sender);
                 loop {
+                    let pending = routing.pending.lock().await;
                     let idle_for = Duration::from_millis(
                         elapsed_ms(started)
                             .saturating_sub(last_activity_ms.load(Ordering::Acquire)),
                     );
                     if idle_for < idle {
+                        drop(pending);
                         sleep(idle - idle_for).await;
                         continue;
                     }
                     if dead.load(Ordering::Acquire) {
                         return;
                     }
-                    if !routing.pending.lock().await.is_empty() {
+                    if !pending.is_empty() {
+                        drop(pending);
                         sleep(idle).await;
                         continue;
                     }
                     dead.store(true, Ordering::Release);
-                    if let Some(sender) = kill_sender.take() {
-                        let _ = sender.send(());
-                    }
+                    drop(pending);
+                    stop.notify_one();
                     tracing::info!(
                         mcp.event = "upstream_reaped",
                         mcp.server = %server,
@@ -711,15 +726,16 @@ impl Connection {
             dead,
             started,
             last_activity_ms,
-            reader_task,
-            process_task,
+            stop,
             reaper_task,
         })
     }
 
-    fn touch(&self) {
+    async fn touch(&self) -> bool {
+        let _pending = self.routing.pending.lock().await;
         self.last_activity_ms
             .store(elapsed_ms(self.started), Ordering::Release);
+        !self.is_dead()
     }
 
     fn upstream(&self) -> Version {
@@ -876,8 +892,7 @@ impl Connection {
 
 impl Drop for Connection {
     fn drop(&mut self) {
-        self.reader_task.abort();
-        self.process_task.abort();
+        self.stop.notify_one();
         if let Some(reaper_task) = &self.reaper_task {
             reaper_task.abort();
         }
@@ -1070,10 +1085,14 @@ impl Routing {
     }
 }
 
-async fn write_json(writer: &Mutex<ChildStdin>, message: &Value) -> Result<(), BridgeError> {
+async fn write_json(
+    writer: &Mutex<Option<ChildStdin>>,
+    message: &Value,
+) -> Result<(), BridgeError> {
     let mut encoded = serde_json::to_vec(message).map_err(BridgeError::Serialize)?;
     encoded.push(b'\n');
     let mut writer = writer.lock().await;
+    let writer = writer.as_mut().ok_or(BridgeError::Exited)?;
     writer
         .write_all(&encoded)
         .await
