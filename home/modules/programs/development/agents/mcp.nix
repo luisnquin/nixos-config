@@ -57,7 +57,7 @@ in {
           (lib.getExe pkgs.helium)
           "--isolated"
         ];
-        idleSeconds = 300;
+        idleSeconds = 3600;
         reapWhenIdle = true;
       }
       {
