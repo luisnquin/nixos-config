@@ -1,6 +1,6 @@
 {pkgs, ...}: {
   boot = {
-    kernelParams = ["i8042.reset=1"];
+    kernelParams = ["i8042.reset=1" "pcie_aspm=force"];
     kernelPackages = pkgs.linuxPackages;
     kernel.sysctl = {
       "vm.dirty_background_bytes" = 268435456;
