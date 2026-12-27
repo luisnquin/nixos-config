@@ -4,21 +4,13 @@
   ...
 }: {
   home = {
-    packages =
-      with pkgs;
-      let
-        cargo-plugins = [
-          cargo-sweep
-        ];
-      in
-        [
-          rust-analyzer
-          rustfmt
-          clippy
+    packages = with pkgs; [
+      rust-analyzer
+      rustfmt
+      clippy
 
-          rustc
-        ]
-        ++ cargo-plugins;
+      rustc
+    ];
 
     # sessionPath managed by home/modules/path.nix
     # sessionPath = ["$HOME/.cargo/bin"];
