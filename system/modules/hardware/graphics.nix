@@ -57,6 +57,8 @@
       in
         # Avoids NVIDIA/open-gpu-kernel-modules#1540 in 620. Return to production
         # once a release there has the fix from PR 1542.
+        # Risk: CVE-2026-65152 (local privilege escalation) is fixed in 620.73.04;
+        # NVIDIA does not say whether 615 is affected, so assume it is.
         nvidiaPackages.new_feature;
     };
   };
