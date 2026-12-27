@@ -6,10 +6,10 @@
   ANDROID_HOME = "${config.home.homeDirectory}/.android/sdk";
   ANDROID_SDK_ROOT = ANDROID_HOME;
 in {
-  # `eas build --local` copies the repo into a fresh uuid dir under this base
-  # every time; relative paths below it are what lets one build hit another's cache.
+  # Overlapping `eas build --local` runs each get a dir under this base; relative
+  # paths below it are what lets one build hit another's cache.
   xdg.configFile."ccache/ccache.conf".text = ''
-    base_dir = /tmp/${config.home.username}/eas-build-local-nodejs
+    base_dir = ${config.xdg.cacheHome}/eas-build-local
     hash_dir = false
     max_size = 20G
   '';
