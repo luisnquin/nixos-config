@@ -109,6 +109,14 @@
           mode = "0644";
         }
         {
+          file = "/etc/ssh/ssh_host_ecdsa_nistp384_key";
+          mode = "0600";
+        }
+        {
+          file = "/etc/ssh/ssh_host_ecdsa_nistp384_key.pub";
+          mode = "0644";
+        }
+        {
           file = "/etc/machine-id";
           how = "symlink";
           inInitrd = true;
