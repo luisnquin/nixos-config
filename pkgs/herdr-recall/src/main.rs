@@ -31,7 +31,7 @@ fn main() {
             args.get(2).map(String::as_str),
         ),
         Some("show") => show(args.iter().any(|arg| arg == "--json")),
-        Some("mine") => mine(true),
+        Some("mine") => mine(),
         Some("park") => park(),
         _ => sync(),
     }
@@ -277,29 +277,51 @@ fn prune(live: &[String]) {
 }
 
 fn park() {
-    let spaces = agent_spaces(true);
-    if !spaces.is_empty() {
-        match welcome::run(&spaces, &welcome::PARK, false) {
-            Ok(Some(_)) => {}
-            Ok(None) => return,
-            Err(err) => {
-                eprintln!("herdr-recall: {err}");
-                return;
-            }
-        }
+    let mut spaces = agent_spaces(true);
+    spaces.extend(agent_spaces(false));
+    let awake = spaces.iter().map(|space| space.live).collect();
+    settle(&spaces, &welcome::PARK, awake);
+}
+
+fn mine() {
+    let spaces = agent_spaces(false);
+    let awake = vec![true; spaces.len()];
+    settle(&spaces, &welcome::START, awake);
+}
+
+fn settle(spaces: &[welcome::Space], screen: &welcome::Screen, awake: Vec<bool>) {
+    if spaces.is_empty() {
+        return;
     }
-    let panes = herdr(&["pane", "list"])
-        .as_ref()
-        .and_then(|json| array(json, &["result", "panes"]).cloned())
-        .unwrap_or_default();
-    std::thread::scope(|scope| {
-        for pane in panes.iter().filter(|pane| string(pane, "agent").is_some()) {
-            if let Some(parked) = Parked::from_pane(pane) {
+    let awake = match welcome::run(spaces, screen, awake) {
+        Ok(Some(awake)) => awake,
+        Ok(None) => return,
+        Err(err) => {
+            eprintln!("herdr-recall: {err}");
+            return;
+        }
+    };
+    let (freeze, thaw) = welcome::changes(spaces, &awake);
+    let freezing: HashSet<&String> = freeze.iter().flat_map(|space| &space.panes).map(|(pane, _)| pane).collect();
+    if !freezing.is_empty() {
+        let panes = herdr(&["pane", "list"])
+            .as_ref()
+            .and_then(|json| array(json, &["result", "panes"]).cloned())
+            .unwrap_or_default();
+        std::thread::scope(|scope| {
+            for parked in panes.iter().filter_map(Parked::from_pane).filter(|parked| freezing.contains(&parked.pane_id)) {
                 scope.spawn(move || parked.park());
             }
+        });
+    }
+    for (pane, session) in thaw.iter().flat_map(|space| &space.panes) {
+        if typed(pane, session) {
+            herdr_ok(&["pane", "send-keys", pane, "enter"]);
         }
-    });
-    mine(false);
+    }
+    if let Some((pane, _)) = thaw.first().and_then(|space| space.panes.first()) {
+        herdr_ok(&["workspace", "focus", pane.split(':').next().unwrap_or(pane)]);
+    }
 }
 
 struct Parked {
@@ -351,31 +373,6 @@ impl Parked {
     }
 }
 
-fn mine(premarked: bool) {
-    let spaces = agent_spaces(false);
-    if spaces.is_empty() {
-        return;
-    }
-    let picked = match welcome::run(&spaces, &welcome::START, premarked) {
-        Ok(Some(picked)) => picked,
-        Ok(None) => return,
-        Err(err) => {
-            eprintln!("herdr-recall: {err}");
-            return;
-        }
-    };
-    for &index in &picked {
-        for (pane, session) in &spaces[index].panes {
-            if typed(pane, session) {
-                herdr_ok(&["pane", "send-keys", pane, "enter"]);
-            }
-        }
-    }
-    if let Some((pane, _)) = picked.first().and_then(|&index| spaces[index].panes.first()) {
-        herdr_ok(&["workspace", "focus", pane.split(':').next().unwrap_or(pane)]);
-    }
-}
-
 fn agent_spaces(live: bool) -> Vec<welcome::Space> {
     let list = |args: &[&str], key: &str| {
         herdr(args)
@@ -401,11 +398,13 @@ fn agent_spaces(live: bool) -> Vec<welcome::Space> {
             icon: at(&workspace, &["tokens"])
                 .and_then(|tokens| string(tokens, "icon"))
                 .unwrap_or_default(),
+            live,
             ..welcome::Space::default()
         };
         let used = panes
             .iter()
             .filter(|pane| string(pane, "workspace_id").as_ref() == Some(&id) && string(pane, "agent").is_some() == live)
+            .filter(|pane| !live || Parked::from_pane(pane).is_some())
             .filter_map(|pane| add_pane(&mut space, pane, session(pane)?, (!live).then_some(&running)))
             .max()
             .unwrap_or(0);
@@ -461,7 +460,7 @@ fn git_status(cwd: &str) -> (String, usize, usize) {
 
 fn claude_transcript(session: &str) -> Option<PathBuf> {
     let name = format!("{session}.jsonl");
-    std::fs::read_dir(xdg("CLAUDE_CONFIG_DIR", ".claude").join("projects"))
+    std::fs::read_dir(xdg("CLAUDE_CONFIG_DIR", ".config/claude").join("projects"))
         .ok()?
         .filter_map(Result::ok)
         .map(|dir| dir.path().join(&name))

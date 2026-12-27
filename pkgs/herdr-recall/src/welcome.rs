@@ -13,6 +13,7 @@ const MAX_WIDTH: u16 = 72;
 const TEXT: Color = Color::Rgb(0xe0, 0xde, 0xf4);
 const SUBTLE: Color = Color::Rgb(0x90, 0x8c, 0xaa);
 const MUTED: Color = Color::Rgb(0x6e, 0x6a, 0x86);
+const ICE: Color = Color::Rgb(0x6b, 0x7f, 0x99);
 const LOVE: Color = Color::Rgb(0xeb, 0x6f, 0x92);
 const SPACE_COLORS: [Color; 4] = [
     Color::Rgb(0x9c, 0xcf, 0xd8),
@@ -38,6 +39,7 @@ const LOGO: [&str; 12] = [
 
 #[derive(Default)]
 pub struct Space {
+    pub live: bool,
     pub label: String,
     pub icon: String,
     pub branch: String,
@@ -52,32 +54,28 @@ pub struct Screen {
     subtitle: &'static str,
     enter: &'static str,
     esc: &'static str,
-    marks: bool,
 }
 
 pub const START: Screen = Screen {
     title: "Welcome back.",
-    subtitle: "Enter starts the spaces with a thick bar; the rest stay typed.",
-    enter: "start the thick-bar spaces",
-    esc: "leave them all typed",
-    marks: true,
+    subtitle: "Your spaces are frozen. Enter thaws the ones in color.",
+    enter: "thaw the ones in color",
+    esc: "leave them all frozen",
 };
 
 pub const PARK: Screen = Screen {
-    title: "Pause every agent?",
-    subtitle: "Enter stops them and leaves their resume line typed.",
-    enter: "pause them all",
+    title: "Freeze or thaw",
+    subtitle: "Enter keeps the spaces in color running and freezes the rest.",
+    enter: "apply",
     esc: "cancel, touch nothing",
-    marks: false,
 };
 
-pub fn run(spaces: &[Space], screen: &Screen, premarked: bool) -> io::Result<Option<Vec<usize>>> {
+pub fn run(spaces: &[Space], screen: &Screen, mut awake: Vec<bool>) -> io::Result<Option<Vec<bool>>> {
     let mut cursor = 0;
-    let mut marked = vec![premarked; spaces.len()];
     let mut terminal = ratatui::init();
-    let result = (|| -> io::Result<Option<Vec<usize>>> {
+    let result = (|| -> io::Result<Option<Vec<bool>>> {
         loop {
-            terminal.draw(|frame| draw(frame, spaces, cursor, &starting(&marked, cursor, screen), screen))?;
+            terminal.draw(|frame| draw(frame, spaces, cursor, &awake, screen))?;
 
             let Event::Key(key) = event::read()? else {
                 continue;
@@ -88,11 +86,8 @@ pub fn run(spaces: &[Space], screen: &Screen, premarked: bool) -> io::Result<Opt
             match key.code {
                 KeyCode::Esc | KeyCode::Char('q') => return Ok(None),
                 KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => return Ok(None),
-                KeyCode::Down | KeyCode::Char('j') => cursor = (cursor + 1).min(spaces.len() - 1),
-                KeyCode::Up | KeyCode::Char('k') => cursor = cursor.saturating_sub(1),
-                KeyCode::Char(' ') => marked[cursor] = !marked[cursor],
-                KeyCode::Enter => return Ok(Some(starting(&marked, cursor, screen))),
-                _ => continue,
+                KeyCode::Enter => return Ok(Some(awake.clone())),
+                code => select(code, &mut cursor, &mut awake),
             }
         }
     })();
@@ -100,15 +95,33 @@ pub fn run(spaces: &[Space], screen: &Screen, premarked: bool) -> io::Result<Opt
     result
 }
 
-fn starting(marked: &[bool], cursor: usize, screen: &Screen) -> Vec<usize> {
-    if !screen.marks {
-        return (0..marked.len()).collect();
+fn select(code: KeyCode, cursor: &mut usize, awake: &mut [bool]) {
+    match code {
+        KeyCode::Down | KeyCode::Char('j') => *cursor = (*cursor + 1).min(awake.len() - 1),
+        KeyCode::Up | KeyCode::Char('k') => *cursor = cursor.saturating_sub(1),
+        KeyCode::Char(' ') => awake[*cursor] = !awake[*cursor],
+        KeyCode::Char('a') => {
+            let thaw = !awake.contains(&true);
+            awake.fill(thaw);
+        }
+        // ignored: unbound keys do nothing
+        _ => {}
     }
-    let picked: Vec<usize> = (0..marked.len()).filter(|&space| marked[space]).collect();
-    if picked.is_empty() { vec![cursor] } else { picked }
 }
 
-fn draw(frame: &mut Frame, spaces: &[Space], cursor: usize, starting: &[usize], screen: &Screen) {
+pub fn changes<'a>(spaces: &'a [Space], awake: &[bool]) -> (Vec<&'a Space>, Vec<&'a Space>) {
+    let pick = |live: bool| {
+        spaces
+            .iter()
+            .zip(awake)
+            .filter(|(space, &awake)| space.live == live && awake != live)
+            .map(|(space, _)| space)
+            .collect()
+    };
+    (pick(true), pick(false))
+}
+
+fn draw(frame: &mut Frame, spaces: &[Space], cursor: usize, awake: &[bool], screen: &Screen) {
     let full = frame.area();
     let width = full.width.saturating_sub(4).min(MAX_WIDTH);
     let area = Rect {
@@ -120,10 +133,11 @@ fn draw(frame: &mut Frame, spaces: &[Space], cursor: usize, starting: &[usize], 
     let mut lines: Vec<Line> = Vec::new();
     let mut selected_end = 0;
     for (index, space) in spaces.iter().enumerate() {
-        let color = SPACE_COLORS[index % SPACE_COLORS.len()];
+        let frozen = !awake[index];
+        let color = if frozen { ICE } else { SPACE_COLORS[index % SPACE_COLORS.len()] };
         let selected = index == cursor;
-        let bar = Span::raw(if starting.contains(&index) { "▌ " } else { "│ " }).fg(color);
-        space_lines(&mut lines, space, &bar, color, selected, width);
+        let bar = Span::raw(if frozen { "│ " } else { "▌ " }).fg(color);
+        space_lines(&mut lines, space, &bar, color, frozen, selected, width);
         if selected {
             selected_end = lines.len();
         }
@@ -159,22 +173,19 @@ fn draw(frame: &mut Frame, spaces: &[Space], cursor: usize, starting: &[usize], 
     let footer_lines = vec![
         Line::default(),
         Line::from([key("enter", screen.enter), key("↑↓", "move")].concat()),
-        if screen.marks {
-            Line::from([key("space", "mark or unmark a space"), key("esc", screen.esc)].concat())
-        } else {
-            Line::from(key("esc", screen.esc))
-        },
+        Line::from([key("space", "freeze or thaw a space"), key("esc", screen.esc)].concat()),
+        Line::from(key("a", "freeze or thaw them all")),
     ];
     frame.render_widget(Paragraph::new(footer_lines), footer);
 }
 
-fn space_lines(lines: &mut Vec<Line>, space: &Space, bar: &Span<'static>, color: Color, selected: bool, width: u16) {
+fn space_lines(lines: &mut Vec<Line>, space: &Space, bar: &Span<'static>, color: Color, frozen: bool, selected: bool, width: u16) {
     lines.push(Line::from(vec![
         bar.clone(),
-        Span::raw("· ").fg(MUTED),
+        if frozen { Span::raw("\u{f2dc} ").fg(ICE) } else { Span::raw("· ").fg(MUTED) },
         Span::raw(format!("{} ", space.icon)).fg(color),
         Span::raw("· ").fg(MUTED),
-        Span::raw(space.label.clone()).fg(if selected { TEXT } else { SUBTLE }).bold(),
+        Span::raw(space.label.clone()).fg(if selected { TEXT } else { color }).bold(),
     ]));
     let mut git = vec![bar.clone(), Span::raw(format!("  {}", space.branch)).fg(MUTED)];
     if space.ahead > 0 {
@@ -200,10 +211,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn enter_starts_marked_spaces_else_the_cursor() {
-        assert_eq!(starting(&[false, false, false], 1, &START), vec![1]);
-        assert_eq!(starting(&[true, false, true], 1, &START), vec![0, 2]);
-        assert_eq!(starting(&[false, false], 1, &PARK), vec![0, 1]);
+    fn enter_touches_only_the_flipped_spaces() {
+        let spaces = [("a", true), ("b", true), ("c", false), ("d", false)]
+            .map(|(label, live)| Space { label: label.into(), live, ..Space::default() });
+        let labels = |awake: [bool; 4]| {
+            let (freeze, thaw) = changes(&spaces, &awake);
+            let names = |spaces: Vec<&Space>| spaces.iter().map(|space| space.label.clone()).collect::<String>();
+            (names(freeze), names(thaw))
+        };
+        assert_eq!(labels([true, true, false, false]), ("".into(), "".into()));
+        assert_eq!(labels([true, false, true, false]), ("b".into(), "c".into()));
     }
 
     #[test]

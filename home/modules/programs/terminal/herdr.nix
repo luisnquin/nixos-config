@@ -242,7 +242,7 @@ in {
             width = "80%";
             height = "80%";
             command = "${lib.getExe pkgs.herdr-recall} park";
-            description = "pause every agent, then pick what to start";
+            description = "freeze or thaw spaces";
           }
           {
             key = "prefix+d";

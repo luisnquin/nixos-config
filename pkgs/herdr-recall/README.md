@@ -55,24 +55,24 @@ numbers, so the sheet still lines up with the panes you are looking at. A leadin
 | `herdr-recall show` | print the sheet |
 | `herdr-recall show --json` | the same entries, unformatted |
 | `herdr-recall sync` | refresh from the socket API; also the event hook |
-| `herdr-recall mine` | start the agents herdr restored but left typed, newest first |
-| `herdr-recall park` | stop every running agent, leave its resume line typed, then open `mine` |
+| `herdr-recall mine` | thaw the agents herdr restored but left typed, newest first |
+| `herdr-recall park` | freeze some of the running agents for later, or thaw frozen ones |
 
 `mine` is the welcome screen the hub terminal opens once per boot. With
 `session.resume_agents_on_restore`, herdr types each agent's resume line into
 its pane but does not run it. The screen lists those spaces the way the sidebar
-does, with each conversation's title. All of them start marked, so Enter brings
-everything back; Space unmarks or marks one. Enter starts the marked ones, or
-the one under the cursor when none is marked, with no prompt sent, and focuses
-the first in herdr. The rest keep their line typed. Esc starts nothing. A pane
-whose prompt no longer shows its resume line is left alone.
+does, with each conversation's title. A space in color thaws on Enter; one in
+ice blue with a snowflake stays frozen, its line still typed. All of them start
+in color, so Enter brings everything back; Space flips one and `a` flips all.
+Thawing sends no prompt and focuses the first thawed space in herdr. Esc thaws
+nothing. A pane whose prompt no longer shows its resume line is left alone.
 
-`park` (prefix+p in herdr) is the way back for a context switch. It first
-lists the running agents. Esc cancels and touches nothing; Enter Ctrl+Cs
-each agent herdr can resume, reports its session again since herdr forgets it
-on exit, and types the resume line, so the panes look as they do after a boot,
-then opens `mine` with nothing marked. An agent that will not exit is left
-running.
+`park` (prefix+p in herdr) is the same screen for a session already underway. It
+lists the running spaces in color and the frozen ones below them. Enter applies
+only what was flipped. To freeze an agent it sends Ctrl+C, reports its session
+again since herdr forgets it on exit, and types the resume line, so the pane
+looks as it does after a boot. An agent that will not exit is left running, and
+one herdr cannot resume is not listed.
 
 `preexec` and `precmd` are for the shell hook.
 
