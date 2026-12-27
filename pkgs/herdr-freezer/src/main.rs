@@ -16,7 +16,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use tinyjson::JsonValue;
 
-const METADATA_SOURCE: &str = "herdr-recall";
+const METADATA_SOURCE: &str = "herdr-freezer";
 const TOKEN: &str = "last";
 const TOKEN_MAX_LEN: usize = 28;
 const COMMAND_MAX_LEN: usize = 512;
@@ -34,8 +34,8 @@ fn main() {
             args.get(2).map(String::as_str),
         ),
         Some("show") => show(args.iter().any(|arg| arg == "--json")),
-        Some("mine") => mine(),
-        Some("park") => park(),
+        Some("thaw") => thaw(),
+        Some("pick") => pick(),
         _ => sync(),
     }
 }
@@ -165,7 +165,7 @@ impl Entry {
 
 fn store_dir() -> PathBuf {
     xdg("XDG_STATE_HOME", ".local/state")
-        .join("herdr-recall")
+        .join("herdr-freezer")
         .join("panes")
 }
 
@@ -311,13 +311,13 @@ fn prune(live: &[String]) {
     }
 }
 
-fn park() {
+fn pick() {
     let spaces = agent_spaces(true);
     let awake = spaces.iter().flat_map(|space| &space.agents).map(|agent| agent.live).collect();
-    settle(&spaces, &welcome::PARK, awake);
+    settle(&spaces, &welcome::PICK, awake);
 }
 
-fn mine() {
+fn thaw() {
     let spaces = agent_spaces(false);
     let awake = spaces.iter().flat_map(|space| &space.agents).map(|_| true).collect();
     settle(&spaces, &welcome::START, awake);
@@ -331,7 +331,7 @@ fn settle(spaces: &[welcome::Space], screen: &welcome::Screen, awake: Vec<bool>)
         Ok(Some(awake)) => awake,
         Ok(None) => return,
         Err(err) => {
-            eprintln!("herdr-recall: {err}");
+            eprintln!("herdr-freezer: {err}");
             return;
         }
     };
@@ -411,7 +411,7 @@ fn freeze_all(agents: &[&welcome::Agent]) -> (Vec<String>, Vec<String>) {
         let threads: Vec<_> = found.iter().map(|entry| scope.spawn(move || freeze_one(entry))).collect();
         threads
             .into_iter()
-            .map(|thread| thread.join().unwrap_or(Err("not frozen, herdr-recall crashed")))
+            .map(|thread| thread.join().unwrap_or(Err("not frozen, herdr-freezer crashed")))
             .collect()
     });
     let mut problems = Vec::new();
@@ -938,7 +938,7 @@ mod tests {
 
     #[test]
     fn running_a_resume_line_forgets_only_that_frozen_agent() {
-        let dir = std::env::temp_dir().join(format!("herdr-recall-frozen-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("herdr-freezer-frozen-{}", std::process::id()));
         for id in ["abc", "def"] {
             assert!(save(&dir, id, &agent_entry("herdr:claude", "id", id)));
         }
@@ -972,7 +972,7 @@ mod tests {
 
     #[test]
     fn claude_title_prefers_the_latest_custom_title() {
-        let path = std::env::temp_dir().join(format!("herdr-recall-title-{}.jsonl", std::process::id()));
+        let path = std::env::temp_dir().join(format!("herdr-freezer-title-{}.jsonl", std::process::id()));
         let lines = [
             r#"{"type":"last-prompt","lastPrompt":"fix the  build"}"#,
             r#"{"type":"ai-title","aiTitle":"Build fix"}"#,

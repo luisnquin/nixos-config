@@ -71,7 +71,7 @@ pub const START: Screen = Screen {
     states: false,
 };
 
-pub const PARK: Screen = Screen {
+pub const PICK: Screen = Screen {
     title: "Freeze or thaw",
     subtitle: "Enter keeps the ones in color running and freezes the rest.",
     enter: "apply",

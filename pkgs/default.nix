@@ -9,8 +9,8 @@ pkgs:
   pile = pkgs.callPackage ./pile {};
   drift = pkgs.callPackage ./drift {};
   herdr-autoname = pkgs.callPackage ./herdr-autoname {};
+  herdr-freezer = pkgs.callPackage ./herdr-freezer {};
   herdr-radar = pkgs.callPackage ./herdr-radar {};
-  herdr-recall = pkgs.callPackage ./herdr-recall {};
   herdr-tmux-bridge = pkgs.callPackage ./herdr-tmux-bridge {};
   herdr-turn = pkgs.callPackage ./herdr-turn {};
   kennel = pkgs.callPackage ./kennel {};

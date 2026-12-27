@@ -3,7 +3,7 @@
   rustPlatform,
 }:
 rustPlatform.buildRustPackage {
-  pname = "herdr-recall";
+  pname = "herdr-freezer";
   version = "0.1.0";
 
   src = lib.fileset.toSource {
@@ -24,5 +24,5 @@ rustPlatform.buildRustPackage {
     install -Dm644 shell/hook.zsh $out/shell/hook.zsh
   '';
 
-  meta.mainProgram = "herdr-recall";
+  meta.mainProgram = "herdr-freezer";
 }

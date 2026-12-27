@@ -1,8 +1,8 @@
 [package]
-name = "herdr-recall"
+name = "herdr-freezer"
 version = "0.1.0"
 edition = "2021"
-description = "remembers what each herdr pane was running across a restart"
+description = "freezes herdr agents for later and remembers what each pane was running"
 license = "MIT"
 
 [dependencies]

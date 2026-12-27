@@ -8,9 +8,9 @@
   # native `plugins` option. importTOML reads each manifest at eval time (IFD).
   plugins = [
     pkgs.herdr-autoname
+    pkgs.herdr-freezer
     pkgs.herdr-pluck
     pkgs.herdr-radar
-    pkgs.herdr-recall
     pkgs.herdr-sesh
     pkgs.herdr-tmux-bridge
   ];
@@ -233,7 +233,7 @@ in {
             type = "popup";
             width = "80%";
             height = "60%";
-            command = "${lib.getExe pkgs.herdr-recall} show | ${lib.getExe' pkgs.less "less"} -R";
+            command = "${lib.getExe pkgs.herdr-freezer} show | ${lib.getExe' pkgs.less "less"} -R";
             description = "what each pane was running";
           }
           {
@@ -241,7 +241,7 @@ in {
             type = "popup";
             width = "80%";
             height = "80%";
-            command = "${lib.getExe pkgs.herdr-recall} park";
+            command = "${lib.getExe pkgs.herdr-freezer} pick";
             description = "freeze or thaw spaces";
           }
           {
@@ -291,11 +291,11 @@ in {
     recursive = true;
   };
 
-  home.packages = [pkgs.herdr-recall];
+  home.packages = [pkgs.herdr-freezer];
 
   programs.zsh.initContent = lib.mkAfter ''
     source ${pkgs.herdr-autoname}/shell/hook.zsh
-    source ${pkgs.herdr-recall}/shell/hook.zsh
+    source ${pkgs.herdr-freezer}/shell/hook.zsh
 
     # herdr relays kitty graphics (placeholders, shm) but answers XTVERSION as
     # itself, and Claude Code only trusts kitty or ghostty there.

@@ -1,14 +1,15 @@
-# herdr-recall
+# herdr-freezer
 
-Remembers what every [herdr](https://github.com/ogulcancelik/herdr) pane was
-running, so restarting the server does not cost you the thread.
+Freezes [herdr](https://github.com/ogulcancelik/herdr) agents for later and thaws
+them where they left off. It also remembers what every pane was running, so
+restarting the server does not cost you the thread.
 
 A restart restores panes and their directories, but not what was in them. For an
 agent pane herdr can do better — it persists the agent session id and replays
 `claude --resume <uuid>` on restore — but only for sessions an agent integration
 reported. Everything else, and every plain shell, is gone.
 
-`herdr-recall show` prints one line per pane: the resume invocation for an agent,
+`herdr-freezer show` prints one line per pane: the resume invocation for an agent,
 the last command line for a shell.
 
 ```
@@ -52,13 +53,13 @@ numbers, so the sheet still lines up with the panes you are looking at. A leadin
 
 | command | meaning |
 | --- | --- |
-| `herdr-recall show` | print the sheet |
-| `herdr-recall show --json` | the same entries, unformatted |
-| `herdr-recall sync` | refresh from the socket API; also the event hook |
-| `herdr-recall mine` | thaw the agents herdr restored but left typed, newest first |
-| `herdr-recall park` | freeze some of the running agents for later, or thaw frozen ones |
+| `herdr-freezer show` | print the sheet |
+| `herdr-freezer show --json` | the same entries, unformatted |
+| `herdr-freezer sync` | refresh from the socket API; also the event hook |
+| `herdr-freezer thaw` | thaw the agents herdr restored but left typed, newest first |
+| `herdr-freezer pick` | freeze some of the running agents for later, or thaw frozen ones |
 
-`mine` is the welcome screen the hub terminal opens once per boot. With
+`thaw` is the welcome screen the hub terminal opens once per boot. With
 `session.resume_agents_on_restore`, herdr types each agent's resume line into
 its pane but does not run it. The screen lists those spaces the way the sidebar
 does, with each conversation's title. An agent in color thaws on Enter; one in
@@ -67,7 +68,7 @@ in color, so Enter brings everything back; Space flips one and `a` flips all.
 Thawing sends no prompt and focuses the first thawed space in herdr. Esc thaws
 nothing. A pane whose prompt no longer shows its resume line is left alone.
 
-`park` (prefix+p in herdr) is the same screen for a session already underway. It
+`pick` (prefix+p in herdr) is the same screen for a session already underway. It
 lists the spaces with running agents first, then the frozen ones. Each agent
 shows its state, and what Enter will do once it is flipped, such as
 `working → freeze`. Enter applies only what was flipped. To freeze an agent it
@@ -77,7 +78,7 @@ resumes the conversation there. An agent that will not exit is left running, and
 one herdr cannot resume is not listed.
 
 A frozen agent stays listed until it runs again, however it was resumed. It is
-not on the `mine` screen, so a boot does not bring it back.
+not on the `thaw` screen, so a boot does not bring it back.
 
 Freezing cuts a working agent off mid-step and drops text typed but not sent, so
 those turn red when flipped. The `unsent draft` check only reads Claude's prompt.
@@ -88,7 +89,7 @@ waits for Enter.
 
 `preexec` and `precmd` are for the shell hook.
 
-State lives in `$XDG_STATE_HOME/herdr-recall/panes`, one JSON file per pane, so
+State lives in `$XDG_STATE_HOME/herdr-freezer/panes`, one JSON file per pane, so
 concurrent writers never clobber each other. Frozen agents are in `frozen` beside
 it, one file per session, and the 7-day sweep does not touch them.
 
