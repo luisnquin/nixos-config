@@ -8,7 +8,7 @@ mod welcome;
 
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -19,6 +19,8 @@ const METADATA_SOURCE: &str = "herdr-recall";
 const TOKEN: &str = "last";
 const TOKEN_MAX_LEN: usize = 28;
 const COMMAND_MAX_LEN: usize = 512;
+/// Claude keeps writing the title near the end of a transcript that can pass 100 MB.
+const TITLE_TAIL: u64 = 1024 * 1024;
 /// How long a dead pane's record is kept before it is swept.
 const STALE_SECS: u64 = 60 * 60 * 24 * 7;
 
@@ -277,15 +279,14 @@ fn prune(live: &[String]) {
 }
 
 fn park() {
-    let mut spaces = agent_spaces(true);
-    spaces.extend(agent_spaces(false));
-    let awake = spaces.iter().map(|space| space.live).collect();
+    let spaces = agent_spaces(true);
+    let awake = spaces.iter().flat_map(|space| &space.agents).map(|agent| agent.live).collect();
     settle(&spaces, &welcome::PARK, awake);
 }
 
 fn mine() {
     let spaces = agent_spaces(false);
-    let awake = vec![true; spaces.len()];
+    let awake = spaces.iter().flat_map(|space| &space.agents).map(|_| true).collect();
     settle(&spaces, &welcome::START, awake);
 }
 
@@ -302,26 +303,53 @@ fn settle(spaces: &[welcome::Space], screen: &welcome::Screen, awake: Vec<bool>)
         }
     };
     let (freeze, thaw) = welcome::changes(spaces, &awake);
-    let freezing: HashSet<&String> = freeze.iter().flat_map(|space| &space.panes).map(|(pane, _)| pane).collect();
-    if !freezing.is_empty() {
-        let panes = herdr(&["pane", "list"])
-            .as_ref()
-            .and_then(|json| array(json, &["result", "panes"]).cloned())
-            .unwrap_or_default();
-        std::thread::scope(|scope| {
-            for parked in panes.iter().filter_map(Parked::from_pane).filter(|parked| freezing.contains(&parked.pane_id)) {
-                scope.spawn(move || parked.park());
-            }
-        });
-    }
-    for (pane, session) in thaw.iter().flat_map(|space| &space.panes) {
-        if typed(pane, session) {
-            herdr_ok(&["pane", "send-keys", pane, "enter"]);
+    let mut problems = freeze_all(&freeze);
+    let mut thawed = None;
+    for agent in &thaw {
+        if !typed(&agent.pane, &agent.session) {
+            problems.push(format!("{}: not thawed, its resume line is gone from the prompt", agent.title));
+        } else if !herdr_ok(&["pane", "send-keys", &agent.pane, "enter"]) {
+            problems.push(format!("{}: not thawed, herdr refused the key", agent.title));
+        } else {
+            thawed.get_or_insert(agent);
         }
     }
-    if let Some((pane, _)) = thaw.first().and_then(|space| space.panes.first()) {
-        herdr_ok(&["workspace", "focus", pane.split(':').next().unwrap_or(pane)]);
+    if !problems.is_empty() {
+        println!("\n  {}\n\n  Enter closes this.", problems.join("\n  "));
+        let _ = std::io::stdin().read_line(&mut String::new());
     }
+    if let Some(agent) = thawed {
+        herdr_ok(&["workspace", "focus", agent.pane.split(':').next().unwrap_or(&agent.pane)]);
+    }
+}
+
+fn freeze_all(agents: &[&welcome::Agent]) -> Vec<String> {
+    if agents.is_empty() {
+        return Vec::new();
+    }
+    println!("\n  Freezing {}…", agents.len());
+    let panes = herdr(&["pane", "list"])
+        .as_ref()
+        .and_then(|json| array(json, &["result", "panes"]).cloned())
+        .unwrap_or_default();
+    let parked: Vec<Parked> = panes.iter().filter_map(Parked::from_pane).collect();
+    std::thread::scope(|scope| {
+        let threads: Vec<_> = agents
+            .iter()
+            .map(|agent| {
+                let found = parked.iter().find(|parked| parked.pane_id == agent.pane && parked.value == agent.session);
+                scope.spawn(move || found.map_or(Err("not frozen, its session changed"), Parked::park))
+            })
+            .collect();
+        agents
+            .iter()
+            .zip(threads)
+            .filter_map(|(agent, thread)| {
+                let reason = thread.join().unwrap_or(Err("not frozen, herdr-recall crashed")).err()?;
+                Some(format!("{}: {reason}", agent.title))
+            })
+            .collect()
+    })
 }
 
 struct Parked {
@@ -351,10 +379,10 @@ impl Parked {
         })
     }
 
-    fn park(&self) {
+    fn park(&self) -> Result<(), &'static str> {
         let pane = self.pane_id.as_str();
         let running = || {
-            herdr(&["pane", "get", pane]).is_some_and(|json| at(&json, &["result", "pane"]).and_then(|p| string(p, "agent")).is_some())
+            herdr(&["pane", "get", pane]).is_none_or(|json| at(&json, &["result", "pane"]).and_then(|p| string(p, "agent")).is_some())
         };
         for _ in 0..10 {
             herdr_ok(&["pane", "send-keys", pane, "ctrl+c"]);
@@ -364,16 +392,19 @@ impl Parked {
             }
         }
         if running() {
-            return;
+            return Err("not frozen, it would not stop");
         }
         let flag = if self.kind == "path" { "--agent-session-path" } else { "--agent-session-id" };
         herdr_ok(&["pane", "report-agent-session", "--source", &self.source, "--agent", &self.agent, flag, &self.value, pane]);
-        herdr_ok(&["pane", "send-text", pane, &self.line]);
+        if !herdr_ok(&["pane", "send-text", pane, &self.line]) {
+            return Err("stopped, but its resume line could not be typed");
+        }
         std::thread::sleep(Duration::from_millis(300));
+        Ok(())
     }
 }
 
-fn agent_spaces(live: bool) -> Vec<welcome::Space> {
+fn agent_spaces(with_live: bool) -> Vec<welcome::Space> {
     let list = |args: &[&str], key: &str| {
         herdr(args)
             .as_ref()
@@ -381,14 +412,13 @@ fn agent_spaces(live: bool) -> Vec<welcome::Space> {
             .unwrap_or_default()
     };
     let panes = list(&["pane", "list"], "panes");
-    let session = |pane: &JsonValue| string(at(pane, &["agent_session"])?, "value");
     let running: HashSet<String> = panes
         .iter()
         .filter(|pane| string(pane, "agent").is_some())
-        .filter_map(session)
+        .filter_map(|pane| string(at(pane, &["agent_session"])?, "value"))
         .collect();
 
-    let mut spaces: Vec<(u64, welcome::Space)> = Vec::new();
+    let mut spaces: Vec<(bool, u64, welcome::Space)> = Vec::new();
     for workspace in list(&["workspace", "list"], "workspaces") {
         let Some(id) = string(&workspace, "workspace_id") else {
             continue;
@@ -398,44 +428,64 @@ fn agent_spaces(live: bool) -> Vec<welcome::Space> {
             icon: at(&workspace, &["tokens"])
                 .and_then(|tokens| string(tokens, "icon"))
                 .unwrap_or_default(),
-            live,
             ..welcome::Space::default()
         };
-        let used = panes
-            .iter()
-            .filter(|pane| string(pane, "workspace_id").as_ref() == Some(&id) && string(pane, "agent").is_some() == live)
-            .filter(|pane| !live || Parked::from_pane(pane).is_some())
-            .filter_map(|pane| add_pane(&mut space, pane, session(pane)?, (!live).then_some(&running)))
-            .max()
-            .unwrap_or(0);
-        if !space.panes.is_empty() {
-            spaces.push((used, space));
+        let mut used = 0;
+        for pane in panes.iter().filter(|pane| string(pane, "workspace_id").as_ref() == Some(&id)) {
+            let Some((agent, modified)) = find_agent(pane, with_live, &running) else {
+                continue;
+            };
+            if space.branch.is_empty() {
+                if let Some(cwd) = string(pane, "cwd") {
+                    (space.branch, space.ahead, space.behind) = git_status(&cwd);
+                }
+            }
+            used = used.max(modified);
+            space.agents.push(agent);
+        }
+        if !space.agents.is_empty() {
+            spaces.push((space.agents.iter().any(|agent| agent.live), used, space));
         }
     }
-    spaces.sort_by(|a, b| b.0.cmp(&a.0));
-    spaces.into_iter().map(|(_, space)| space).collect()
+    spaces.sort_by_key(|(live, used, _)| std::cmp::Reverse((*live, *used)));
+    spaces.into_iter().map(|(_, _, space)| space).collect()
 }
 
-fn add_pane(space: &mut welcome::Space, pane: &JsonValue, value: String, paused_beside: Option<&HashSet<String>>) -> Option<u64> {
-    let pane_id = string(pane, "pane_id")?;
-    if paused_beside.is_some_and(|running| running.contains(&value) || !typed(&pane_id, &value)) {
+fn find_agent(pane: &JsonValue, with_live: bool, running: &HashSet<String>) -> Option<(welcome::Agent, u64)> {
+    let parked = Parked::from_pane(pane)?;
+    let live = string(pane, "agent").is_some();
+    let listed = if live { with_live } else { !running.contains(&parked.value) && typed(&parked.pane_id, &parked.value) };
+    if !listed {
         return None;
     }
-    let agent = at(pane, &["agent_session"])
-        .and_then(|session| string(session, "agent"))
-        .unwrap_or_default();
-    let transcript = (agent == "claude").then(|| claude_transcript(&value)).flatten();
+    let claude = parked.agent == "claude";
+    let transcript = claude.then(|| claude_transcript(&parked.value)).flatten();
     let modified = transcript
         .as_ref()
-        .and_then(|path| path.metadata().ok()?.modified().ok()?.duration_since(UNIX_EPOCH).ok());
-    space.titles.push(transcript.and_then(|path| claude_title(&path)).unwrap_or(agent));
-    if space.branch.is_empty() {
-        if let Some(cwd) = string(pane, "cwd") {
-            (space.branch, space.ahead, space.behind) = git_status(&cwd);
-        }
-    }
-    space.panes.push((pane_id, value));
-    Some(modified.map_or(0, |since| since.as_secs()))
+        .and_then(|path| path.metadata().ok()?.modified().ok()?.duration_since(UNIX_EPOCH).ok())
+        .map_or(0, |since| since.as_secs());
+    let status = string(pane, "agent_status").unwrap_or_default();
+    let draft = live
+        && claude
+        && matches!(status.as_str(), "idle" | "done")
+        && herdr_stdout(&["pane", "read", &parked.pane_id, "--source", "visible", "--format", "ansi"]).is_some_and(|screen| has_draft(&screen));
+    let agent = welcome::Agent {
+        title: transcript.and_then(|path| claude_title(&path)).unwrap_or(parked.agent),
+        pane: parked.pane_id,
+        session: parked.value,
+        live,
+        status: if draft { "unsent draft".into() } else { status },
+    };
+    Some((agent, modified))
+}
+
+fn has_draft(screen: &str) -> bool {
+    screen
+        .lines()
+        .rev()
+        .find_map(|line| line.split_once('❯'))
+        .and_then(|(_, prompt)| prompt.split('\u{1b}').next())
+        .is_some_and(|text| !text.trim().is_empty())
 }
 
 /// Whether the pane's prompt still holds the resume line, so Enter runs it and
@@ -476,7 +526,13 @@ fn claude_title(transcript: &Path) -> Option<String> {
         ("\"type\":\"ai-title\"", "aiTitle"),
         ("\"type\":\"last-prompt\"", "lastPrompt"),
     ];
-    for line in BufReader::new(File::open(transcript).ok()?).lines().map_while(Result::ok) {
+    let mut file = BufReader::new(File::open(transcript).ok()?);
+    let start = file.get_ref().metadata().ok()?.len().saturating_sub(TITLE_TAIL);
+    if start > 0 {
+        file.seek(SeekFrom::Start(start)).ok()?;
+        file.read_until(b'\n', &mut Vec::new()).ok()?;
+    }
+    for line in file.lines().map_while(Result::ok) {
         for (slot, (needle, field)) in found.iter_mut().zip(fields) {
             if line.contains(needle) {
                 *slot = line.parse::<JsonValue>().ok().and_then(|json| string(&json, field)).or(slot.take());
@@ -782,6 +838,13 @@ mod tests {
     }
 
     #[test]
+    fn a_draft_is_text_before_the_cursor() {
+        assert!(has_draft("❯ sent\r\n❯ third draft\u{1b}[0m\u{1b}[7m \u{1b}[0m\r\n  status"));
+        assert!(!has_draft("❯ sent\r\n❯\u{a0}\u{1b}[0m\u{1b}[7m \u{1b}[0m\r\n  status"));
+        assert!(!has_draft("❯ \u{1b}[7mT\u{1b}[0;2mry a suggestion\u{1b}[0m"));
+    }
+
+    #[test]
     fn pane_ids_are_safe_file_names() {
         assert_eq!(key("w1:p2"), "w1%3Ap2");
         assert_eq!(key("../etc"), "..%2Fetc");
@@ -802,6 +865,9 @@ mod tests {
         assert_eq!(claude_title(&path), Some("Build fix".into()));
         std::fs::write(&path, lines[0]).unwrap();
         assert_eq!(claude_title(&path), Some("fix the build".into()));
+        let long = format!("{}\n{}", "é".repeat(TITLE_TAIL as usize), lines[1]);
+        std::fs::write(&path, long).unwrap();
+        assert_eq!(claude_title(&path), Some("Build fix".into()));
         std::fs::remove_file(&path).unwrap();
     }
 }

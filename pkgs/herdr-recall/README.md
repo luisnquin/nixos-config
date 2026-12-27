@@ -61,18 +61,26 @@ numbers, so the sheet still lines up with the panes you are looking at. A leadin
 `mine` is the welcome screen the hub terminal opens once per boot. With
 `session.resume_agents_on_restore`, herdr types each agent's resume line into
 its pane but does not run it. The screen lists those spaces the way the sidebar
-does, with each conversation's title. A space in color thaws on Enter; one in
+does, with each conversation's title. An agent in color thaws on Enter; one in
 ice blue with a snowflake stays frozen, its line still typed. All of them start
 in color, so Enter brings everything back; Space flips one and `a` flips all.
 Thawing sends no prompt and focuses the first thawed space in herdr. Esc thaws
 nothing. A pane whose prompt no longer shows its resume line is left alone.
 
 `park` (prefix+p in herdr) is the same screen for a session already underway. It
-lists the running spaces in color and the frozen ones below them. Enter applies
-only what was flipped. To freeze an agent it sends Ctrl+C, reports its session
-again since herdr forgets it on exit, and types the resume line, so the pane
-looks as it does after a boot. An agent that will not exit is left running, and
-one herdr cannot resume is not listed.
+lists the spaces with running agents first, then the frozen ones. Each agent
+shows its state, and what Enter will do once it is flipped, such as
+`working → freeze`. Enter applies only what was flipped. To freeze an agent it
+sends Ctrl+C, reports its session again since herdr forgets it on exit, and types
+the resume line, so the pane looks as it does after a boot. An agent that will
+not exit is left running, and one herdr cannot resume is not listed.
+
+Freezing cuts a working agent off mid-step and drops text typed but not sent, so
+those turn red when flipped. The `unsent draft` check only reads Claude's prompt.
+
+Agents are picked one by one in both screens, including those that share a
+space. If one could not be frozen or thawed, the screen says which and why, and
+waits for Enter.
 
 `preexec` and `precmd` are for the shell hook.
 

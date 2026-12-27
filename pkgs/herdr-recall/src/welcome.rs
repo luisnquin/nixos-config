@@ -37,16 +37,22 @@ const LOGO: [&str; 12] = [
     "          ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀",
 ];
 
+pub struct Agent {
+    pub pane: String,
+    pub session: String,
+    pub title: String,
+    pub live: bool,
+    pub status: String,
+}
+
 #[derive(Default)]
 pub struct Space {
-    pub live: bool,
     pub label: String,
     pub icon: String,
     pub branch: String,
     pub ahead: usize,
     pub behind: usize,
-    pub titles: Vec<String>,
-    pub panes: Vec<(String, String)>,
+    pub agents: Vec<Agent>,
 }
 
 pub struct Screen {
@@ -54,6 +60,7 @@ pub struct Screen {
     subtitle: &'static str,
     enter: &'static str,
     esc: &'static str,
+    states: bool,
 }
 
 pub const START: Screen = Screen {
@@ -61,13 +68,15 @@ pub const START: Screen = Screen {
     subtitle: "Your spaces are frozen. Enter thaws the ones in color.",
     enter: "thaw the ones in color",
     esc: "leave them all frozen",
+    states: false,
 };
 
 pub const PARK: Screen = Screen {
     title: "Freeze or thaw",
-    subtitle: "Enter keeps the spaces in color running and freezes the rest.",
+    subtitle: "Enter keeps the ones in color running and freezes the rest.",
     enter: "apply",
     esc: "cancel, touch nothing",
+    states: true,
 };
 
 pub fn run(spaces: &[Space], screen: &Screen, mut awake: Vec<bool>) -> io::Result<Option<Vec<bool>>> {
@@ -109,16 +118,26 @@ fn select(code: KeyCode, cursor: &mut usize, awake: &mut [bool]) {
     }
 }
 
-pub fn changes<'a>(spaces: &'a [Space], awake: &[bool]) -> (Vec<&'a Space>, Vec<&'a Space>) {
+pub fn changes<'a>(spaces: &'a [Space], awake: &[bool]) -> (Vec<&'a Agent>, Vec<&'a Agent>) {
     let pick = |live: bool| {
         spaces
             .iter()
+            .flat_map(|space| &space.agents)
             .zip(awake)
-            .filter(|(space, &awake)| space.live == live && awake != live)
-            .map(|(space, _)| space)
+            .filter(|(agent, &awake)| agent.live == live && awake != live)
+            .map(|(agent, _)| agent)
             .collect()
     };
     (pick(true), pick(false))
+}
+
+fn state(agent: &Agent, awake: bool) -> String {
+    match (agent.live, awake) {
+        (true, true) => agent.status.clone(),
+        (true, false) => format!("{} → freeze", agent.status),
+        (false, true) => "frozen → thaw".into(),
+        (false, false) => "frozen".into(),
+    }
 }
 
 fn draw(frame: &mut Frame, spaces: &[Space], cursor: usize, awake: &[bool], screen: &Screen) {
@@ -132,15 +151,20 @@ fn draw(frame: &mut Frame, spaces: &[Space], cursor: usize, awake: &[bool], scre
 
     let mut lines: Vec<Line> = Vec::new();
     let mut selected_end = 0;
+    let mut first = 0;
     for (index, space) in spaces.iter().enumerate() {
-        let frozen = !awake[index];
-        let color = if frozen { ICE } else { SPACE_COLORS[index % SPACE_COLORS.len()] };
-        let selected = index == cursor;
-        let bar = Span::raw(if frozen { "│ " } else { "▌ " }).fg(color);
-        space_lines(&mut lines, space, &bar, color, frozen, selected, width);
-        if selected {
-            selected_end = lines.len();
+        let awake = &awake[first..first + space.agents.len()];
+        let color = SPACE_COLORS[index % SPACE_COLORS.len()];
+        let selected = cursor.checked_sub(first).filter(|&agent| agent < awake.len());
+        header_lines(&mut lines, space, color, !awake.contains(&true), selected.is_some());
+        for (index, agent) in space.agents.iter().enumerate() {
+            let selected = selected == Some(index);
+            lines.push(agent_line(agent, awake[index], space.agents.len() > 1, color, selected, screen.states, width));
+            if selected {
+                selected_end = lines.len();
+            }
         }
+        first += awake.len();
     }
 
     let show_logo = area.height as usize >= LOGO.len() + 1 + 3 + lines.len() + 4;
@@ -173,13 +197,19 @@ fn draw(frame: &mut Frame, spaces: &[Space], cursor: usize, awake: &[bool], scre
     let footer_lines = vec![
         Line::default(),
         Line::from([key("enter", screen.enter), key("↑↓", "move")].concat()),
-        Line::from([key("space", "freeze or thaw a space"), key("esc", screen.esc)].concat()),
+        Line::from([key("space", "freeze or thaw one"), key("esc", screen.esc)].concat()),
         Line::from(key("a", "freeze or thaw them all")),
     ];
     frame.render_widget(Paragraph::new(footer_lines), footer);
 }
 
-fn space_lines(lines: &mut Vec<Line>, space: &Space, bar: &Span<'static>, color: Color, frozen: bool, selected: bool, width: u16) {
+fn bar(frozen: bool, color: Color) -> Span<'static> {
+    if frozen { Span::raw("│ ").fg(ICE) } else { Span::raw("▌ ").fg(color) }
+}
+
+fn header_lines(lines: &mut Vec<Line>, space: &Space, color: Color, frozen: bool, selected: bool) {
+    let bar = bar(frozen, color);
+    let color = if frozen { ICE } else { color };
     lines.push(Line::from(vec![
         bar.clone(),
         if frozen { Span::raw("\u{f2dc} ").fg(ICE) } else { Span::raw("· ").fg(MUTED) },
@@ -187,7 +217,7 @@ fn space_lines(lines: &mut Vec<Line>, space: &Space, bar: &Span<'static>, color:
         Span::raw("· ").fg(MUTED),
         Span::raw(space.label.clone()).fg(if selected { TEXT } else { color }).bold(),
     ]));
-    let mut git = vec![bar.clone(), Span::raw(format!("  {}", space.branch)).fg(MUTED)];
+    let mut git = vec![bar, Span::raw(format!("  {}", space.branch)).fg(MUTED)];
     if space.ahead > 0 {
         git.push(Span::raw(format!(" ↑{}", space.ahead)).fg(color));
     }
@@ -197,30 +227,65 @@ fn space_lines(lines: &mut Vec<Line>, space: &Space, bar: &Span<'static>, color:
     if !space.branch.is_empty() {
         lines.push(Line::from(git));
     }
-    for title in &space.titles {
-        let room = (width as usize).saturating_sub(8);
-        lines.push(Line::from(vec![
-            bar.clone(),
-            Span::raw(format!("    {}", crate::truncate(title, room))).fg(if selected { SUBTLE } else { MUTED }),
-        ]));
-    }
+}
+
+fn agent_line(agent: &Agent, awake: bool, shares_space: bool, color: Color, selected: bool, states: bool, width: u16) -> Line<'static> {
+    let state = if states { state(agent, awake) } else { String::new() };
+    let room = (width as usize).saturating_sub(8 + state.chars().count());
+    let title = crate::truncate(&agent.title, room);
+    let mark = if shares_space && !awake { "\u{f2dc} " } else { "  " };
+    let title_color = match (selected, shares_space) {
+        (true, true) => TEXT,
+        (true, false) => SUBTLE,
+        (false, _) => MUTED,
+    };
+    let state_color = match (agent.live, awake) {
+        (true, false) if !matches!(agent.status.as_str(), "idle" | "done") => LOVE,
+        (false, false) => ICE,
+        (true, true) if agent.status == "idle" => MUTED,
+        _ => color,
+    };
+    Line::from(vec![
+        bar(!awake, color),
+        Span::raw(format!("  {mark}")).fg(ICE),
+        Span::raw(format!("{title:<room$}  ")).fg(title_color),
+        Span::raw(state).fg(state_color),
+    ])
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    fn agent(title: &str, live: bool) -> Agent {
+        Agent {
+            pane: String::new(),
+            session: String::new(),
+            title: title.into(),
+            live,
+            status: "working".into(),
+        }
+    }
+
     #[test]
-    fn enter_touches_only_the_flipped_spaces() {
-        let spaces = [("a", true), ("b", true), ("c", false), ("d", false)]
-            .map(|(label, live)| Space { label: label.into(), live, ..Space::default() });
-        let labels = |awake: [bool; 4]| {
+    fn enter_touches_only_the_flipped_agents() {
+        let space = |agents| Space { agents, ..Space::default() };
+        let spaces = [space(vec![agent("a", true), agent("b", true)]), space(vec![agent("c", false), agent("d", false)])];
+        let titles = |awake: [bool; 4]| {
             let (freeze, thaw) = changes(&spaces, &awake);
-            let names = |spaces: Vec<&Space>| spaces.iter().map(|space| space.label.clone()).collect::<String>();
-            (names(freeze), names(thaw))
+            let join = |agents: Vec<&Agent>| agents.iter().map(|agent| agent.title.as_str()).collect::<String>();
+            (join(freeze), join(thaw))
         };
-        assert_eq!(labels([true, true, false, false]), ("".into(), "".into()));
-        assert_eq!(labels([true, false, true, false]), ("b".into(), "c".into()));
+        assert_eq!(titles([true, true, false, false]), ("".into(), "".into()));
+        assert_eq!(titles([true, false, true, false]), ("b".into(), "c".into()));
+    }
+
+    #[test]
+    fn state_says_what_enter_will_do() {
+        assert_eq!(state(&agent("a", true), true), "working");
+        assert_eq!(state(&agent("a", true), false), "working → freeze");
+        assert_eq!(state(&agent("a", false), true), "frozen → thaw");
+        assert_eq!(state(&agent("a", false), false), "frozen");
     }
 
     #[test]
