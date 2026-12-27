@@ -59,7 +59,7 @@ No `git add -A`, `git add .`, or `git add --all`. Stage specific files.
 
 Do not create branches unless asked.
 
-Do not commit unless asked.
+Do not commit unless asked, or unless the project's AGENTS.md or memory allows it.
 
 Commit on the current branch.
 
