@@ -20,7 +20,7 @@
     ./pen.nix
     ./processors.nix
     ./python.nix
-    ./rust.nix
+    ./rust
     ./zig.nix
   ];
 }
