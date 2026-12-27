@@ -55,7 +55,9 @@
       package = let
         inherit (config.boot.kernelPackages) nvidiaPackages;
       in
-        nvidiaPackages.production;
+        # Avoids NVIDIA/open-gpu-kernel-modules#1540 in 620. Return to production
+        # once a release there has the fix from PR 1542.
+        nvidiaPackages.new_feature;
     };
   };
 }
