@@ -77,7 +77,10 @@ in {
         priority = 0;
         cpu.governor = "powersave";
         cpu.energy-performance-preference = "balance_performance";
+        # Fans need cleaning if all cores at this cap near 80 °C (68 °C when clean).
         cpu.frequency-mhz-maximum = 2800.0;
+        # Never false in a rule: the kernel then reports a 2.3 GHz hardware
+        # maximum and watt exits. Recover: intel_pstate/no_turbo=0, restart watt.
         cpu.turbo = true;
         power.platform-profile = "balanced";
       }
