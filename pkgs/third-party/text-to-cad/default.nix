@@ -11,13 +11,12 @@
   zlib,
 }:
 python3Packages.buildPythonApplication rec {
-  pname = "text-to-cad";
+  pname = "cad";
   version = "0.11.30";
   format = "wheel";
 
   src = fetchPypi {
-    pname = "cad";
-    inherit version format;
+    inherit pname version format;
     dist = "py3";
     python = "py3";
     hash = "sha256-BEASZ8k8poJ+TO33HKpfThxbdPqbzGxeD8lp6KXVz5w=";
