@@ -55,10 +55,29 @@ struct Entry {
     agent: Option<String>,
     /// `source`, `kind` and `value` of the agent session herdr would resume.
     session: Option<(String, String, String)>,
+    label: Option<String>,
     updated: u64,
 }
 
 impl Entry {
+    fn from_agent_pane(pane: &JsonValue) -> Option<Self> {
+        let session = at(pane, &["agent_session"])?;
+        let entry = Self {
+            pane_id: string(pane, "pane_id")?,
+            workspace: string(pane, "workspace_id"),
+            cwd: string(pane, "cwd"),
+            agent: string(session, "agent"),
+            session: Some((string(session, "source")?, string(session, "kind")?, string(session, "value")?)),
+            updated: now(),
+            ..Self::default()
+        };
+        entry.resume().is_some().then_some(entry)
+    }
+
+    fn session_id(&self) -> &str {
+        self.session.as_ref().map_or("", |(_, _, value)| value)
+    }
+
     fn parse(raw: &str) -> Option<Self> {
         let json: JsonValue = raw.parse().ok()?;
         let session = match (
@@ -79,6 +98,7 @@ impl Entry {
             exit: number(&json, "exit").map(|exit| exit as i64),
             agent: string(&json, "agent"),
             session,
+            label: string(&json, "label"),
             updated: number(&json, "updated").unwrap_or_default() as u64,
         })
     }
@@ -96,6 +116,7 @@ impl Entry {
         put("cwd", self.cwd.clone());
         put("command", self.command.clone());
         put("agent", self.agent.clone());
+        put("label", self.label.clone());
         if let Some((source, kind, value)) = self.session.clone() {
             put("session_source", Some(source));
             put("session_kind", Some(kind));
@@ -148,6 +169,10 @@ fn store_dir() -> PathBuf {
         .join("panes")
 }
 
+fn frozen_dir() -> PathBuf {
+    store_dir().with_file_name("frozen")
+}
+
 /// Pane ids are shaped like `w1:p2`; percent-encode anything awkward in a name.
 fn key(pane_id: &str) -> String {
     let mut key = String::with_capacity(pane_id.len());
@@ -165,23 +190,21 @@ fn load(pane_id: &str) -> Option<Entry> {
     Entry::parse(&raw)
 }
 
-fn save(entry: &Entry) {
-    let dir = store_dir();
-    if std::fs::create_dir_all(&dir).is_err() {
-        return;
-    }
+fn save(dir: &Path, name: &str, entry: &Entry) -> bool {
     let Ok(raw) = entry.to_json().stringify() else {
-        return;
+        return false;
     };
-    let path = dir.join(format!("{}.json", key(&entry.pane_id)));
+    let path = dir.join(format!("{}.json", key(name)));
     let temp = path.with_extension("json.tmp");
-    if std::fs::write(&temp, raw).is_ok() {
-        let _ = std::fs::rename(&temp, &path);
-    }
+    std::fs::create_dir_all(dir).is_ok() && std::fs::write(&temp, raw).is_ok() && std::fs::rename(&temp, &path).is_ok()
 }
 
-fn load_all() -> Vec<Entry> {
-    let Ok(dir) = std::fs::read_dir(store_dir()) else {
+fn save_pane(entry: &Entry) {
+    save(&store_dir(), &entry.pane_id, entry);
+}
+
+fn load_all(dir: &Path) -> Vec<Entry> {
+    let Ok(dir) = std::fs::read_dir(dir) else {
         return Vec::new();
     };
     let mut entries: Vec<Entry> = dir
@@ -205,7 +228,7 @@ fn preexec(cmdline: &str) {
     entry.running = true;
     entry.exit = None;
     entry.updated = now();
-    save(&entry);
+    save_pane(&entry);
 }
 
 fn precmd(exit: Option<i64>, cwd: Option<&str>) {
@@ -220,16 +243,13 @@ fn precmd(exit: Option<i64>, cwd: Option<&str>) {
         entry.cwd = Some(cwd.to_string());
     }
     entry.updated = now();
-    save(&entry);
+    save_pane(&entry);
     report(&entry);
 }
 
 /// Refresh every live pane from the socket API, then drop long-dead entries.
 fn sync() {
-    let panes = herdr(&["pane", "list"])
-        .as_ref()
-        .and_then(|json| array(json, &["result", "panes"]).cloned())
-        .unwrap_or_default();
+    let panes = list_panes().unwrap_or_default();
 
     let mut live: Vec<String> = Vec::new();
     for pane in &panes {
@@ -251,7 +271,10 @@ fn sync() {
             ))
         });
         entry.updated = now();
-        save(&entry);
+        save_pane(&entry);
+        if entry.agent.is_some() && entry.session.is_some() {
+            let _ = std::fs::remove_file(frozen_dir().join(format!("{}.json", key(entry.session_id()))));
+        }
     }
 
     // An empty list means the socket was unreachable, not that every pane is
@@ -266,7 +289,7 @@ fn sync() {
 /// things are: age, and having nothing to recall.
 fn prune(live: &[String]) {
     let cutoff = now().saturating_sub(STALE_SECS);
-    for entry in load_all() {
+    for entry in load_all(&store_dir()) {
         if live.contains(&entry.pane_id) {
             continue;
         }
@@ -304,105 +327,116 @@ fn settle(spaces: &[welcome::Space], screen: &welcome::Screen, awake: Vec<bool>)
         }
     };
     let (freeze, thaw) = welcome::changes(spaces, &awake);
-    let mut problems = freeze_all(&freeze);
+    let (stopped, mut problems) = freeze_all(&freeze);
     let mut thawed = None;
     for agent in &thaw {
-        if !typed(&agent.pane, &agent.session) {
-            problems.push(format!("{}: not thawed, its resume line is gone from the prompt", agent.title));
-        } else if !herdr_ok(&["pane", "send-keys", &agent.pane, "enter"]) {
-            problems.push(format!("{}: not thawed, herdr refused the key", agent.title));
-        } else {
-            thawed.get_or_insert(agent);
+        match thaw_one(agent) {
+            Ok(workspace) => {
+                thawed.get_or_insert(workspace);
+            }
+            Err(reason) => problems.push(format!("{}: {reason}", agent.title)),
         }
     }
     if !problems.is_empty() {
         println!("\n  {}\n\n  Enter closes this.", problems.join("\n  "));
         let _ = std::io::stdin().read_line(&mut String::new());
     }
-    if let Some(agent) = thawed {
-        herdr_ok(&["workspace", "focus", agent.pane.split(':').next().unwrap_or(&agent.pane)]);
+    if let Some(workspace) = thawed {
+        herdr_ok(&["workspace", "focus", &workspace]);
+    }
+    for pane in stopped {
+        herdr_ok(&["pane", "close", &pane]);
     }
 }
 
-fn freeze_all(agents: &[&welcome::Agent]) -> Vec<String> {
+fn thaw_one(agent: &welcome::Agent) -> Result<String, &'static str> {
+    if !agent.pane.is_empty() {
+        if !typed(&agent.pane, &agent.session) {
+            return Err("not thawed, its resume line is gone from the prompt");
+        }
+        if !herdr_ok(&["pane", "send-keys", &agent.pane, "enter"]) {
+            return Err("not thawed, herdr refused the key");
+        }
+        return Ok(agent.pane.split(':').next().unwrap_or(&agent.pane).to_string());
+    }
+    let entry = load_all(&frozen_dir())
+        .into_iter()
+        .find(|entry| entry.session_id() == agent.session)
+        .ok_or("not thawed, its record is gone")?;
+    let (Some(cwd), Some(line)) = (entry.cwd.as_deref(), entry.resume()) else {
+        return Err("not thawed, its record is incomplete");
+    };
+    if !Path::new(cwd).is_dir() {
+        return Err("not thawed, its folder is gone");
+    }
+    let created = herdr(&["workspace", "create", "--cwd", cwd, "--no-focus"]).ok_or("not thawed, herdr could not open a space")?;
+    let pane = at(&created, &["result", "root_pane"])
+        .and_then(|pane| string(pane, "pane_id"))
+        .ok_or("not thawed, herdr opened a space without a pane")?;
+    if !herdr_ok(&["pane", "run", &pane, &line]) {
+        return Err("not thawed, herdr could not run its resume line");
+    }
+    Ok(pane.split(':').next().unwrap_or(&pane).to_string())
+}
+
+/// Returns the panes left to close, the focused one last: closing it can take
+/// the popup this runs in down with it.
+fn freeze_all(agents: &[&welcome::Agent]) -> (Vec<String>, Vec<String>) {
     if agents.is_empty() {
-        return Vec::new();
+        return Default::default();
     }
     println!("\n  Freezing {}…", agents.len());
-    let panes = herdr(&["pane", "list"])
-        .as_ref()
-        .and_then(|json| array(json, &["result", "panes"]).cloned())
-        .unwrap_or_default();
-    let parked: Vec<Parked> = panes.iter().filter_map(Parked::from_pane).collect();
-    std::thread::scope(|scope| {
-        let threads: Vec<_> = agents
-            .iter()
-            .map(|agent| {
-                let found = parked.iter().find(|parked| parked.pane_id == agent.pane && parked.value == agent.session);
-                scope.spawn(move || found.map_or(Err("not frozen, its session changed"), Parked::park))
-            })
-            .collect();
-        agents
-            .iter()
-            .zip(threads)
-            .filter_map(|(agent, thread)| {
-                let reason = thread.join().unwrap_or(Err("not frozen, herdr-recall crashed")).err()?;
-                Some(format!("{}: {reason}", agent.title))
-            })
-            .collect()
-    })
-}
-
-struct Parked {
-    pane_id: String,
-    source: String,
-    agent: String,
-    kind: String,
-    value: String,
-    line: String,
-}
-
-impl Parked {
-    fn from_pane(pane: &JsonValue) -> Option<Self> {
-        let session = at(pane, &["agent_session"])?;
-        let (source, kind, value) = (string(session, "source")?, string(session, "kind")?, string(session, "value")?);
-        let entry = Entry {
-            session: Some((source.clone(), kind.clone(), value.clone())),
-            ..Entry::default()
-        };
-        Some(Self {
-            pane_id: string(pane, "pane_id")?,
-            agent: string(session, "agent")?,
-            line: entry.resume()?,
-            source,
-            kind,
-            value,
+    let labels = workspace_labels();
+    let mut panes = list_panes().unwrap_or_default();
+    panes.sort_by_key(|pane| boolean(pane, "focused"));
+    let found: Vec<Entry> = panes
+        .iter()
+        .filter_map(Entry::from_agent_pane)
+        .filter(|entry| agents.iter().any(|agent| agent.pane == entry.pane_id && agent.session == entry.session_id()))
+        .map(|mut entry| {
+            entry.label = entry.workspace.as_ref().and_then(|id| labels.get(id).cloned());
+            entry
         })
+        .collect();
+    let results: Vec<_> = std::thread::scope(|scope| {
+        let threads: Vec<_> = found.iter().map(|entry| scope.spawn(move || freeze_one(entry))).collect();
+        threads
+            .into_iter()
+            .map(|thread| thread.join().unwrap_or(Err("not frozen, herdr-recall crashed")))
+            .collect()
+    });
+    let mut problems = Vec::new();
+    for agent in agents {
+        let result = found.iter().zip(&results).find(|(entry, _)| entry.pane_id == agent.pane);
+        if let Err(reason) = result.map_or(Err("not frozen, its session changed"), |(_, result)| *result) {
+            problems.push(format!("{}: {reason}", agent.title));
+        }
     }
+    let stopped = found.into_iter().zip(results).filter(|(_, result)| result.is_ok()).map(|(entry, _)| entry.pane_id).collect();
+    (stopped, problems)
+}
 
-    fn park(&self) -> Result<(), &'static str> {
-        let pane = self.pane_id.as_str();
-        let running = || {
-            herdr(&["pane", "get", pane]).is_none_or(|json| at(&json, &["result", "pane"]).and_then(|p| string(p, "agent")).is_some())
-        };
-        for _ in 0..10 {
-            herdr_ok(&["pane", "send-keys", pane, "ctrl+c"]);
-            std::thread::sleep(Duration::from_millis(300));
-            if !running() {
-                break;
-            }
-        }
-        if running() {
-            return Err("not frozen, it would not stop");
-        }
-        let flag = if self.kind == "path" { "--agent-session-path" } else { "--agent-session-id" };
-        herdr_ok(&["pane", "report-agent-session", "--source", &self.source, "--agent", &self.agent, flag, &self.value, pane]);
-        if !herdr_ok(&["pane", "send-text", pane, &self.line]) {
-            return Err("stopped, but its resume line could not be typed");
-        }
+fn freeze_one(entry: &Entry) -> Result<(), &'static str> {
+    let pane = entry.pane_id.as_str();
+    let running = || {
+        list_panes().is_none_or(|panes| {
+            panes.iter().any(|other| string(other, "pane_id").as_deref() == Some(pane) && string(other, "agent").is_some())
+        })
+    };
+    for _ in 0..10 {
+        herdr_ok(&["pane", "send-keys", pane, "ctrl+c"]);
         std::thread::sleep(Duration::from_millis(300));
-        Ok(())
+        if !running() {
+            break;
+        }
     }
+    if running() {
+        return Err("not frozen, it would not stop");
+    }
+    if !save(&frozen_dir(), entry.session_id(), entry) {
+        return Err("stopped but not recorded, so its pane stays open");
+    }
+    Ok(())
 }
 
 fn agent_spaces(with_live: bool) -> Vec<welcome::Space> {
@@ -420,6 +454,12 @@ fn agent_spaces(with_live: bool) -> Vec<welcome::Space> {
         .collect();
 
     let mut git: HashMap<String, JoinHandle<(String, usize, usize)>> = HashMap::new();
+    let mut check_git = |cwd: &str| {
+        git.entry(cwd.to_string()).or_insert_with_key(|cwd| {
+            let cwd = cwd.clone();
+            std::thread::spawn(move || git_status(&cwd))
+        });
+    };
     let mut spaces: Vec<(bool, u64, Vec<String>, welcome::Space)> = Vec::new();
     for workspace in list(&["workspace", "list"], "workspaces") {
         let Some(id) = string(&workspace, "workspace_id") else {
@@ -439,10 +479,7 @@ fn agent_spaces(with_live: bool) -> Vec<welcome::Space> {
                 continue;
             };
             if let Some(cwd) = string(pane, "cwd") {
-                git.entry(cwd.clone()).or_insert_with_key(|cwd| {
-                    let cwd = cwd.clone();
-                    std::thread::spawn(move || git_status(&cwd))
-                });
+                check_git(&cwd);
                 cwds.push(cwd);
             }
             used = used.max(modified);
@@ -450,6 +487,16 @@ fn agent_spaces(with_live: bool) -> Vec<welcome::Space> {
         }
         if !space.agents.is_empty() {
             spaces.push((space.agents.iter().any(|agent| agent.live), used, cwds, space));
+        }
+    }
+    if with_live {
+        let listed: HashSet<String> = spaces.iter().flat_map(|(.., space)| &space.agents).map(|agent| agent.session.clone()).collect();
+        let mut frozen = load_all(&frozen_dir());
+        frozen.retain(|entry| !running.contains(entry.session_id()) && !listed.contains(entry.session_id()));
+        for entry in frozen {
+            let (modified, cwd, space) = frozen_space(&entry);
+            check_git(&cwd);
+            spaces.push((false, modified, vec![cwd], space));
         }
     }
     spaces.sort_by_key(|(live, used, ..)| std::cmp::Reverse((*live, *used)));
@@ -465,32 +512,55 @@ fn agent_spaces(with_live: bool) -> Vec<welcome::Space> {
         .collect()
 }
 
+fn frozen_space(entry: &Entry) -> (u64, String, welcome::Space) {
+    let (title, modified) = describe(entry);
+    let cwd = entry.cwd.clone().unwrap_or_default();
+    let space = welcome::Space {
+        label: entry.label.clone().unwrap_or_else(|| tilde(&cwd)),
+        agents: vec![welcome::Agent {
+            title,
+            pane: String::new(),
+            session: entry.session_id().to_string(),
+            live: false,
+            status: String::new(),
+        }],
+        ..welcome::Space::default()
+    };
+    (modified, cwd, space)
+}
+
 fn find_agent(pane: &JsonValue, with_live: bool, running: &HashSet<String>) -> Option<(welcome::Agent, u64)> {
-    let parked = Parked::from_pane(pane)?;
+    let entry = Entry::from_agent_pane(pane)?;
+    let session = entry.session_id();
     let live = string(pane, "agent").is_some();
-    let listed = if live { with_live } else { !running.contains(&parked.value) && typed(&parked.pane_id, &parked.value) };
+    let listed = if live { with_live } else { !running.contains(session) && typed(&entry.pane_id, session) };
     if !listed {
         return None;
     }
-    let claude = parked.agent == "claude";
-    let transcript = claude.then(|| claude_transcript(&parked.value)).flatten();
-    let modified = transcript
-        .as_ref()
-        .and_then(|path| path.metadata().ok()?.modified().ok()?.duration_since(UNIX_EPOCH).ok())
-        .map_or(0, |since| since.as_secs());
+    let (title, modified) = describe(&entry);
     let status = string(pane, "agent_status").unwrap_or_default();
     let draft = live
-        && claude
+        && entry.agent.as_deref() == Some("claude")
         && matches!(status.as_str(), "idle" | "done")
-        && herdr_stdout(&["pane", "read", &parked.pane_id, "--source", "visible", "--format", "ansi"]).is_some_and(|screen| has_draft(&screen));
+        && herdr_stdout(&["pane", "read", &entry.pane_id, "--source", "visible", "--format", "ansi"]).is_some_and(|screen| has_draft(&screen));
     let agent = welcome::Agent {
-        title: transcript.and_then(|path| claude_title(&path)).unwrap_or(parked.agent),
-        pane: parked.pane_id,
-        session: parked.value,
+        title,
+        session: session.to_string(),
+        pane: entry.pane_id,
         live,
         status: if draft { "unsent draft".into() } else { status },
     };
     Some((agent, modified))
+}
+
+fn describe(entry: &Entry) -> (String, u64) {
+    let agent = entry.agent.clone().unwrap_or_default();
+    let transcript = (agent == "claude").then(|| claude_transcript(entry.session_id())).flatten();
+    let modified = transcript
+        .as_ref()
+        .and_then(|path| path.metadata().ok()?.modified().ok()?.duration_since(UNIX_EPOCH).ok())
+        .map_or(0, |since| since.as_secs());
+    (transcript.and_then(|path| claude_title(&path)).unwrap_or(agent), modified)
 }
 
 fn has_draft(screen: &str) -> bool {
@@ -557,7 +627,7 @@ fn claude_title(transcript: &Path) -> Option<String> {
 }
 
 fn show(as_json: bool) {
-    let entries = load_all();
+    let entries = load_all(&store_dir());
     if as_json {
         let list = JsonValue::Array(entries.iter().map(Entry::to_json).collect());
         if let Ok(raw) = list.stringify() {
@@ -669,12 +739,12 @@ fn workspace_labels() -> HashMap<String, String> {
         .collect()
 }
 
+fn list_panes() -> Option<Vec<JsonValue>> {
+    array(&herdr(&["pane", "list"])?, &["result", "panes"]).cloned()
+}
+
 fn live_pane_ids() -> Vec<String> {
-    herdr(&["pane", "list"])
-        .as_ref()
-        .and_then(|json| array(json, &["result", "panes"]))
-        .map(|panes| panes.iter().filter_map(|pane| string(pane, "pane_id")).collect())
-        .unwrap_or_default()
+    list_panes().unwrap_or_default().iter().filter_map(|pane| string(pane, "pane_id")).collect()
 }
 
 // ---- helpers ----
@@ -838,10 +908,23 @@ mod tests {
             exit: Some(2),
             agent: None,
             session: Some(("herdr:claude".into(), "id".into(), "abc".into())),
+            label: Some("tmp".into()),
             updated: 42,
         };
         let raw = entry.to_json().stringify().expect("stringify");
         assert_eq!(Entry::parse(&raw), Some(entry));
+    }
+
+    #[test]
+    fn only_a_pane_herdr_can_resume_is_frozen() {
+        let pane = |source: &str| {
+            format!(r#"{{"pane_id":"w1:p2","cwd":"/tmp","agent_session":{{"agent":"claude","source":"{source}","kind":"id","value":"abc"}}}}"#)
+                .parse::<JsonValue>()
+                .unwrap()
+        };
+        let entry = Entry::from_agent_pane(&pane("herdr:claude")).unwrap();
+        assert_eq!((entry.session_id(), entry.cwd.as_deref()), ("abc", Some("/tmp")));
+        assert_eq!(Entry::from_agent_pane(&pane("plugin:x")), None);
     }
 
     #[test]

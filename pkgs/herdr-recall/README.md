@@ -71,9 +71,13 @@ nothing. A pane whose prompt no longer shows its resume line is left alone.
 lists the spaces with running agents first, then the frozen ones. Each agent
 shows its state, and what Enter will do once it is flipped, such as
 `working → freeze`. Enter applies only what was flipped. To freeze an agent it
-sends Ctrl+C, reports its session again since herdr forgets it on exit, and types
-the resume line, so the pane looks as it does after a boot. An agent that will
-not exit is left running, and one herdr cannot resume is not listed.
+sends Ctrl+C, records the session and closes the pane, so a space that held
+nothing else leaves the sidebar. Thawing opens a new space in the same folder and
+resumes the conversation there. An agent that will not exit is left running, and
+one herdr cannot resume is not listed.
+
+A frozen agent stays listed until it runs again, however it was resumed. It is
+not on the `mine` screen, so a boot does not bring it back.
 
 Freezing cuts a working agent off mid-step and drops text typed but not sent, so
 those turn red when flipped. The `unsent draft` check only reads Claude's prompt.
@@ -85,7 +89,8 @@ waits for Enter.
 `preexec` and `precmd` are for the shell hook.
 
 State lives in `$XDG_STATE_HOME/herdr-recall/panes`, one JSON file per pane, so
-concurrent writers never clobber each other.
+concurrent writers never clobber each other. Frozen agents are in `frozen` beside
+it, one file per session, and the 7-day sweep does not touch them.
 
 ## Sidebar
 
