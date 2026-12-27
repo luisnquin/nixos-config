@@ -40,6 +40,7 @@
     optimise = {
       automatic = true;
       dates = ["13:00"]; # I normally lunch at this hour
+      persistent = false;
     };
 
     # https://nixos.org/manual/nix/stable/command-ref/conf-file.html
