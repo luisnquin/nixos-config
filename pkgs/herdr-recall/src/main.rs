@@ -217,11 +217,20 @@ fn load_all(dir: &Path) -> Vec<Entry> {
     entries
 }
 
+fn forget_frozen(dir: &Path, command: &str) {
+    for entry in load_all(dir) {
+        if entry.resume().as_deref() == Some(command) {
+            let _ = std::fs::remove_file(dir.join(format!("{}.json", key(entry.session_id()))));
+        }
+    }
+}
+
 // ---- commands ----
 
 fn preexec(cmdline: &str) {
     let Some(pane_id) = pane_id() else { return };
     let Some(command) = clean(cmdline) else { return };
+    forget_frozen(&frozen_dir(), &command);
     let mut entry = load(&pane_id).unwrap_or_default();
     entry.pane_id = pane_id;
     entry.command = Some(command);
@@ -925,6 +934,20 @@ mod tests {
         let entry = Entry::from_agent_pane(&pane("herdr:claude")).unwrap();
         assert_eq!((entry.session_id(), entry.cwd.as_deref()), ("abc", Some("/tmp")));
         assert_eq!(Entry::from_agent_pane(&pane("plugin:x")), None);
+    }
+
+    #[test]
+    fn running_a_resume_line_forgets_only_that_frozen_agent() {
+        let dir = std::env::temp_dir().join(format!("herdr-recall-frozen-{}", std::process::id()));
+        for id in ["abc", "def"] {
+            assert!(save(&dir, id, &agent_entry("herdr:claude", "id", id)));
+        }
+        forget_frozen(&dir, "claude");
+        assert_eq!(load_all(&dir).len(), 2);
+        forget_frozen(&dir, "claude --resume abc");
+        let left: Vec<_> = load_all(&dir).iter().map(|entry| entry.session_id().to_string()).collect();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(left, ["def"]);
     }
 
     #[test]
