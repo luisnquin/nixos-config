@@ -1,4 +1,5 @@
 {
+  config,
   pkgs,
   host,
   user,
@@ -67,7 +68,37 @@ in {
 
   services.watt = {
     enable = host.isLaptop;
-    extraFlags = ["--quiet"];
+    extraFlags = ["--quiet" "--config" "${config.environment.etc."watt.toml".source}"];
+    # Replaces watt's default rules: the one above 85 °C drops the CPU to 1.4 GHz
+    # and back every few seconds. In game, 3.2 GHz already throttles.
+    settings.rule = [
+      {
+        name = "base";
+        priority = 0;
+        cpu.governor = "powersave";
+        cpu.energy-performance-preference = "balance_performance";
+        cpu.frequency-mhz-maximum = 2800.0;
+        cpu.turbo = true;
+        power.platform-profile = "balanced";
+      }
+      {
+        name = "sustained-load";
+        priority = 10;
+        "if" = {
+          value.cpu-usage-since = "10sec";
+          is-more-than = 0.5;
+        };
+        power.platform-profile = "performance";
+      }
+      {
+        name = "battery";
+        priority = 20;
+        "if" = "?discharging";
+        cpu.energy-performance-preference = "power";
+        cpu.frequency-mhz-maximum = 1800.0;
+        power.platform-profile = "balanced";
+      }
+    ];
   };
 
   services.logind.settings.Login.HandleLidSwitch = "ignore";
