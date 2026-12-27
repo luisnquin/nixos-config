@@ -16,6 +16,9 @@ Do not skip a step. Do not take one the user did not allow.
   implementation.
 - Before writing new code, find the repo's existing pattern, component, hook or
   helper that does the same thing, and follow it.
+- Read the history of what you will change: `git log -5 -- <path>`, and
+  `git log -S'<string>'` for a specific line. If the change undoes an earlier
+  decision, name the commit in the report.
 - Note what is allowed for this task: build, eval, tests, dev server, device,
   deploy, commit. "Don't build" and "no tests" hold until the user lifts them.
 

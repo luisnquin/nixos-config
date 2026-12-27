@@ -15,6 +15,8 @@ spot-check. You do not write the fix yourself.
 2. **Brief the implementer.** Each one gets:
    - the item, and what you already verified about its cause;
    - the files involved, with line anchors;
+   - the commits that shaped those lines (`git log -5 -- <path>`), and the order
+     to read them before editing;
    - the repo's check and test commands;
    - "do not commit, do not touch devices".
    Use the model the user names for every subagent. Give each implementer its
@@ -31,7 +33,7 @@ spot-check. You do not write the fix yourself.
    - verifies the implementer's claims independently (contracts, callers,
      schema), not from the report;
    - rejects missing proof, scope creep, broken conventions, files that belong
-     to another item;
+     to another item, a change that undoes an earlier commit without naming it;
    - sends change requests to the implementer with `SendMessage` and re-reviews,
      or fixes small things itself; loops until it would approve;
    - on approval, lands one commit per item on main — path-staged, own files

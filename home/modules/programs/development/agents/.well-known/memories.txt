@@ -49,6 +49,10 @@ New non-trivial logic (a branch, a loop, a parser, money or security, a new scri
 
 Never cut: validation at trust boundaries, error handling that prevents data loss, security, accessibility, hardware calibration, anything the user asked for.
 
+## history
+
+Before changing, removing or replacing existing behavior, or recommending a tool, read its history: `git log -5 -- <path>`, `git log -S'<string>'` for a specific line, `git log -i --grep=<name>` for a tool. If the change undoes an earlier decision, say so and name the commit.
+
 ## commands
 
 Do not bypass denied commands with equivalent alternatives. Use narrower allowed commands only when they respect the restriction. Otherwise stop and explain.
@@ -71,7 +75,7 @@ No throwaway `.md` files unless asked or required.
 
 Use conventional commits in new projects. Follow existing convention otherwise.
 
-Describe concrete code changes, not motivation.
+Subject: the concrete change. Body: why, when the diff does not show it.
 
 Lowercase titles unless convention requires otherwise.
 
