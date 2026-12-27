@@ -11,6 +11,7 @@ use std::fs::File;
 use std::io::{BufRead, BufReader, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::thread::JoinHandle;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use tinyjson::JsonValue;
@@ -418,7 +419,8 @@ fn agent_spaces(with_live: bool) -> Vec<welcome::Space> {
         .filter_map(|pane| string(at(pane, &["agent_session"])?, "value"))
         .collect();
 
-    let mut spaces: Vec<(bool, u64, welcome::Space)> = Vec::new();
+    let mut git: HashMap<String, JoinHandle<(String, usize, usize)>> = HashMap::new();
+    let mut spaces: Vec<(bool, u64, Vec<String>, welcome::Space)> = Vec::new();
     for workspace in list(&["workspace", "list"], "workspaces") {
         let Some(id) = string(&workspace, "workspace_id") else {
             continue;
@@ -431,24 +433,36 @@ fn agent_spaces(with_live: bool) -> Vec<welcome::Space> {
             ..welcome::Space::default()
         };
         let mut used = 0;
+        let mut cwds = Vec::new();
         for pane in panes.iter().filter(|pane| string(pane, "workspace_id").as_ref() == Some(&id)) {
             let Some((agent, modified)) = find_agent(pane, with_live, &running) else {
                 continue;
             };
-            if space.branch.is_empty() {
-                if let Some(cwd) = string(pane, "cwd") {
-                    (space.branch, space.ahead, space.behind) = git_status(&cwd);
-                }
+            if let Some(cwd) = string(pane, "cwd") {
+                git.entry(cwd.clone()).or_insert_with_key(|cwd| {
+                    let cwd = cwd.clone();
+                    std::thread::spawn(move || git_status(&cwd))
+                });
+                cwds.push(cwd);
             }
             used = used.max(modified);
             space.agents.push(agent);
         }
         if !space.agents.is_empty() {
-            spaces.push((space.agents.iter().any(|agent| agent.live), used, space));
+            spaces.push((space.agents.iter().any(|agent| agent.live), used, cwds, space));
         }
     }
-    spaces.sort_by_key(|(live, used, _)| std::cmp::Reverse((*live, *used)));
-    spaces.into_iter().map(|(_, _, space)| space).collect()
+    spaces.sort_by_key(|(live, used, ..)| std::cmp::Reverse((*live, *used)));
+    let git: HashMap<_, _> = git.into_iter().map(|(cwd, status)| (cwd, status.join().unwrap_or_default())).collect();
+    spaces
+        .into_iter()
+        .map(|(_, _, cwds, mut space)| {
+            if let Some(status) = cwds.iter().map(|cwd| &git[cwd]).find(|(branch, ..)| !branch.is_empty()) {
+                (space.branch, space.ahead, space.behind) = status.clone();
+            }
+            space
+        })
+        .collect()
 }
 
 fn find_agent(pane: &JsonValue, with_live: bool, running: &HashSet<String>) -> Option<(welcome::Agent, u64)> {
