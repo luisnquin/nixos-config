@@ -133,6 +133,10 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
     nix-flatpak.url = "github:gmodena/nix-flatpak?ref=latest";
+    rex = {
+      url = "https://pkgs.superlogical.com/rex/nix/stable.tar.gz";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
     "3mf2stl" = {
       url = "github:0xc000118128/3mf2stl";
       inputs.nixpkgs.follows = "nixpkgs";
