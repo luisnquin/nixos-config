@@ -16,19 +16,6 @@ with inputs; [
   })
   llm-agents.overlays.shared-nixpkgs
   bun2nix.overlays.default
-  (_final: prev: {
-    pythonPackagesExtensions =
-      prev.pythonPackagesExtensions
-      ++ [
-        (_pythonFinal: pythonPrev: {
-          nanoemoji = pythonPrev.nanoemoji.overridePythonAttrs (old: {
-            src = old.src.overrideAttrs (_: {
-              outputHash = "sha256-FysyKC01XBnRiur5RR9fcsTxQqE8x0JJHSoe3q6JtKc=";
-            });
-          });
-        })
-      ];
-  })
   hyprdysmorphic.overlays.default
   (_final: prev: let
     hd = hyprdysmorphic.inputs;
@@ -37,9 +24,7 @@ with inputs; [
     hyprtoolkit = hd.hyprtoolkit.packages.${system}.hyprtoolkit.overrideAttrs (old: {
       patches = (old.patches or []) ++ [./patches/hyprtoolkit/qualify-screencopy-pixel-buffer.patch];
     });
-    libinput = prev.libinput.overrideAttrs (old: {
-      patches = (old.patches or []) ++ [./patches/libinput/ignore-hovering-former-palms.patch];
-    });
+    inherit (prev) libinput;
     aquamarine = hd.aquamarine.packages.${system}.aquamarine.override {inherit libinput;};
     hyprland-guiutils = hd.hyprland-guiutils.packages.${system}.hyprland-guiutils.override {inherit hyprtoolkit;};
     hyprtoolkit-lua = hd.hyprland.inputs.hyprtoolkit-lua.packages.${system}.hyprtoolkit-lua.override {inherit hyprtoolkit;};
