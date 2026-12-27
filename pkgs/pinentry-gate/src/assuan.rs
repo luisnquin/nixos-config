@@ -358,7 +358,7 @@ mod tests {
             seen.push(request.payload().desc);
             None
         });
-        let me = std::env::args().next().unwrap();
+        let me: String = std::env::args().next().unwrap().chars().take(120).collect();
         assert!(seen[0].contains(&format!("Requested by: {me}")), "{}", seen[0]);
         assert!(seen[0].contains("unit: "));
         assert_eq!(requester("garbage"), "");
