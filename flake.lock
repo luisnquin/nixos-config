@@ -164,6 +164,27 @@
         "type": "github"
       }
     },
+    "chi": {
+      "inputs": {
+        "nixpkgs": [
+          "upgrade",
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797654624,
+        "narHash": "sha256-kAlEkgPg3crIxDf8BtZ9iFybJyunoUvyIvMB8UBwAUg=",
+        "owner": "0xc000022070",
+        "repo": "chi",
+        "rev": "cbf07afdddf79632acd0557ea0073744ae68c835",
+        "type": "github"
+      },
+      "original": {
+        "owner": "0xc000022070",
+        "repo": "chi",
+        "type": "github"
+      }
+    },
     "crane": {
       "locked": {
         "lastModified": 1787326676,
@@ -1389,16 +1410,17 @@
     },
     "upgrade": {
       "inputs": {
+        "chi": "chi",
         "nixpkgs": [
           "nixpkgs"
         ]
       },
       "locked": {
-        "lastModified": 1797607952,
-        "narHash": "sha256-1r00SDoJWlHfmy43QIB+eVcCQSmQagyNe8npGHUURtA=",
+        "lastModified": 1798425789,
+        "narHash": "sha256-J3DUPRZa6oHVRvO5OUOdo3ec+sT41mOUNtRtePjUPj4=",
         "owner": "0xc000022070",
         "repo": "upgrade",
-        "rev": "715702f8ff3eaf0f33def88d1c77e41561f5d35f",
+        "rev": "7f54129ec19a15f63de2e148cf844e0c2ffdc88f",
         "type": "github"
       },
       "original": {
