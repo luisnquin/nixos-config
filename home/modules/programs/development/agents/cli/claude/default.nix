@@ -18,12 +18,40 @@
         --replace-fail 'clock.every(120,' 'clock.every(240,'
     '';
   };
+
+  dawdleAlert = pkgs.writeShellApplication {
+    name = "dawdle-alert";
+    runtimeInputs = [pkgs.dawdle pkgs.libnotify];
+    text = ''
+      slower=$(dawdle slower)
+      [ -z "$slower" ] || notify-send -a dawdle "Slower tool calls this week" "$slower"
+    '';
+  };
 in {
   imports = [
     ./hooks.nix
   ];
 
   home.packages = [pkgs.llm-agents.claude-agent-acp pkgs.dawdle];
+
+  systemd.user = {
+    services.dawdle-alert = {
+      Unit.Description = "Notify when agent tool calls got slower";
+      Service = {
+        Type = "oneshot";
+        ExecStart = lib.getExe dawdleAlert;
+      };
+    };
+
+    timers.dawdle-alert = {
+      Unit.Description = "Compare agent tool call durations weekly";
+      Timer = {
+        OnCalendar = "weekly";
+        Persistent = true;
+      };
+      Install.WantedBy = ["timers.target"];
+    };
+  };
 
   # not `programs.claude-code.plugins`: its per-entry links put mod files
   # outside the plugin directory, which claude refuses. Copied, not linked:

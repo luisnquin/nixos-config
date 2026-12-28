@@ -9,14 +9,17 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
 
-const USAGE: &str = "usage: dawdle [days] | dawdle record
+const USAGE: &str = "usage: dawdle [days] | dawdle slower | dawdle record
   [days]   rank tool calls of the last days (default 7) by total time
+  slower   list calls whose median clearly rose this week, nothing when none did
   record   store one Claude Code PostToolUse or PostToolUseFailure event from stdin";
 const DAY_MS: u64 = 86_400_000;
 const KEEP_MS: u64 = 180 * DAY_MS;
 const ROTATE_AT: u64 = 32 << 20;
 const ROWS: usize = 25;
 const SLOWEST: usize = 5;
+const MIN_CALLS: usize = 20;
+const MIN_LOST_MS: u64 = 120_000;
 const WAITING: &[&str] = &["REPL", "Poll", "AskUserQuestion"];
 
 #[derive(Deserialize)]
@@ -163,11 +166,43 @@ fn durations(calls: &[Call]) -> HashMap<&str, Vec<u64>> {
     by
 }
 
-fn report(dir: &Path, days: u64) -> Result<String> {
+fn periods(dir: &Path, days: u64) -> Result<(Vec<Call>, Vec<Call>)> {
     let start = now().saturating_sub(days.saturating_mul(DAY_MS));
     let before = start.saturating_sub(days.saturating_mul(DAY_MS));
-    let (mut calls, earlier): (Vec<Call>, Vec<Call>) =
-        load(dir, before)?.into_iter().partition(|c| c.at >= start);
+    Ok(load(dir, before)?.into_iter().partition(|c| c.at >= start))
+}
+
+fn slower(calls: &[Call], earlier: &[Call]) -> String {
+    let was = durations(earlier);
+    let mut rows = Vec::new();
+    for (name, ms) in durations(calls) {
+        let Some(old) = was
+            .get(name)
+            .filter(|old| old.len().min(ms.len()) >= MIN_CALLS)
+        else {
+            continue;
+        };
+        let (old, new) = (percentile(old, 50), percentile(&ms, 50));
+        let lost = new.saturating_sub(old) * ms.len() as u64;
+        if new * 2 >= old * 3 && lost >= MIN_LOST_MS {
+            rows.push((lost, name, old, new));
+        }
+    }
+    rows.sort_unstable_by(|a, b| b.cmp(a));
+    rows.iter()
+        .map(|(lost, name, old, new)| {
+            format!(
+                "{name}: {} -> {}, {} lost\n",
+                human(*old),
+                human(*new),
+                human(*lost)
+            )
+        })
+        .collect()
+}
+
+fn report(dir: &Path, days: u64) -> Result<String> {
+    let (mut calls, earlier) = periods(dir, days)?;
 
     let was = durations(&earlier);
     let mut failed: HashMap<&str, usize> = HashMap::new();
@@ -218,6 +253,11 @@ fn main() -> Result<()> {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let days = match args.as_slice() {
         ["record"] => return record(&state_dir()?),
+        ["slower"] => {
+            let (calls, earlier) = periods(&state_dir()?, 7)?;
+            print!("{}", slower(&calls, &earlier));
+            return Ok(());
+        }
         ["-h" | "--help"] => {
             println!("{USAGE}");
             return Ok(());
@@ -235,7 +275,35 @@ fn main() -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::percentile;
+    use super::{percentile, slower, Call};
+
+    fn calls(name: &str, ms: u64, count: usize) -> Vec<Call> {
+        let call = || Call {
+            at: 0,
+            name: name.to_owned(),
+            ms,
+            ok: true,
+            cwd: String::new(),
+            session: String::new(),
+            id: String::new(),
+        };
+        std::iter::repeat_with(call).take(count).collect()
+    }
+
+    #[test]
+    fn only_frequent_and_costly_rises_are_reported() {
+        for (old, new, want) in [
+            ((2_000, 20), (10_000, 20), "x: 2.0s -> 10.0s, 2.7m lost\n"),
+            ((2_000, 19), (10_000, 20), ""),
+            ((10_000, 100), (14_000, 100), ""),
+            ((10, 100), (100, 100), ""),
+            ((10_000, 100), (2_000, 100), ""),
+        ] {
+            let (old, new) = (calls("x", old.0, old.1), calls("x", new.0, new.1));
+            assert_eq!(slower(&new, &old), want);
+        }
+        assert_eq!(slower(&calls("x", 9_000, 99), &[]), "");
+    }
 
     #[test]
     fn percentiles_use_the_nearest_rank() {
