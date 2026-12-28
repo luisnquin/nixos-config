@@ -317,16 +317,16 @@ impl Frame {
             key(b).cmp(&key(a))
         });
 
-        let mut panes = group_tokens(&ordered, &tree, spaces, &shows);
+        let (mut panes, branches) = group_tokens(&ordered, &tree, spaces, &shows);
         for agent in agents {
             let show = shows[agent.pane.as_str()];
             let tokens = panes.entry(agent.pane.clone()).or_default();
-            let headed = tokens["group"].is_some() || tokens["group_stale"].is_some();
             row_tokens(
                 tokens,
                 agent,
                 show,
-                usize::from(!headed) + usize::from(tree.nested(&agent.workspace)),
+                tree.nested(&agent.workspace),
+                branches.get(agent.pane.as_str()).map(String::as_str),
                 spaces
                     .labels
                     .get(&agent.workspace)
@@ -557,12 +557,12 @@ fn branch(indent: &str, sibling_below: bool) -> String {
     format!("{indent}{corner}{WORKTREE_MARK}")
 }
 
-fn group_tokens(
-    ordered: &[&Agent],
+fn group_tokens<'a>(
+    ordered: &[&'a Agent],
     tree: &Tree,
     spaces: &Spaces,
     shows: &HashMap<&str, Show>,
-) -> Picture {
+) -> (Picture, HashMap<&'a str, String>) {
     let mut ids: Vec<&str> = Vec::new();
     for agent in ordered {
         if !ids.contains(&agent.workspace.as_str()) {
@@ -571,15 +571,17 @@ fn group_tokens(
     }
 
     let mut picture = Picture::new();
+    let mut branches = HashMap::new();
     for (index, id) in ids.iter().enumerate() {
         let members = || ordered.iter().filter(|agent| agent.workspace == *id);
         let stale = members().all(|agent| shows[agent.pane.as_str()] == Show::IdleStale);
+        let group = if stale { "group_stale" } else { "group" };
+        let label = (!id.is_empty()).then(|| spaces.label(id).to_owned());
         for agent in members() {
-            let tokens = ["group", "group_stale", "group_parent", "gap"];
-            picture.insert(
-                agent.pane.clone(),
-                tokens.map(|name| (name.to_owned(), None)).into(),
-            );
+            let names = ["group", "group_stale", "group_parent", "gap"];
+            let tokens =
+                names.map(|name| (name.to_owned(), label.clone().filter(|_| name == group)));
+            picture.insert(agent.pane.clone(), tokens.into());
         }
         if id.is_empty() {
             continue;
@@ -591,31 +593,34 @@ fn group_tokens(
                 tokens.insert(name.to_owned(), value);
             }
         };
-        let label = format!("{}{}", place.branch, spaces.label(id));
-        let group = if stale { "group_stale" } else { "group" };
-        set(members().next(), group, Some(label));
         set(members().next(), "group_parent", place.repo);
         let gap = (!place.continues).then(|| GAP.to_owned());
         set(members().next_back(), "gap", gap);
+        branches.extend(
+            members()
+                .next()
+                .map(|first| (first.pane.as_str(), place.branch)),
+        );
     }
-    picture
+    (picture, branches)
 }
 
 fn row_tokens(
     tokens: &mut Tokens,
     agent: &Agent,
     show: Show,
-    depth: usize,
+    nested: bool,
+    branch: Option<&str>,
     header: &str,
     now: u64,
 ) {
-    let indent = ["", INDENT, NESTED_INDENT][depth];
+    let indent = if nested { INDENT } else { "" };
     let logo = vendor(&agent.vendor).map(|(logo, _)| format!("{indent}{logo}"));
     let title = trim_group_prefix(&agent.title, header);
     let lead = show
         .lead(now)
         .map_or_else(String::new, |lead| format!("{lead} "));
-    let prefix = if logo.is_some() { "" } else { indent };
+    let prefix = branch.unwrap_or(if nested { NESTED_INDENT } else { "" });
     let title = (!title.is_empty()).then(|| format!("{prefix}{lead}{title}"));
 
     for state in Show::BY_PRIORITY {
@@ -870,15 +875,31 @@ mod tests {
         let token = |pane: &str, name: &str| drawing.panes[pane][name].clone().unwrap_or_default();
 
         assert_eq!(token("main", "group"), "Lmain");
-        assert_eq!(token("w1", "group"), "\u{200b}  ├─ \u{f418} Lw1");
-        assert_eq!(token("w2", "group"), "\u{200b}  └─ \u{f418} Lw2");
-        assert_eq!(token("o1", "group"), "├─ \u{f418} Lo1");
+        assert_eq!(token("w1", "group"), "Lw1");
+        assert_eq!(token("main", "title_idle"), "fix it");
+        assert_eq!(
+            token("w1", "title_idle_fresh"),
+            "\u{200b}  ├─ \u{f418} fix it"
+        );
+        assert_eq!(token("w2", "title_idle"), "\u{200b}  └─ \u{f418} fix it");
+        assert_eq!(token("o1", "title_idle"), "├─ \u{f418} fix it");
         assert_eq!(token("o1", "group_parent"), "gone");
         assert_eq!(token("o2", "group_parent"), "");
         assert_eq!(token("main", "gap"), "");
         assert_eq!(token("w2", "gap"), "\u{200b}");
         assert!(token("main", "ws_key") > token("w1", "ws_key"));
         assert!(token("w2", "ws_key") > token("o1", "ws_key"));
+    }
+
+    #[test]
+    fn every_agent_names_its_space() {
+        let agents = ["a", "b"].map(|pane| agent(pane, "w", "idle"));
+        let spaces = [json!({"workspace_id": "w", "label": "api"})];
+        let drawing = draw(&mut Frame::default(), &agents, &spaces, 1000);
+        for pane in ["a", "b"] {
+            assert_eq!(drawing.panes[pane]["group"].as_deref(), Some("api"));
+            assert_eq!(drawing.panes[pane]["title_idle"].as_deref(), Some("fix it"));
+        }
     }
 
     #[test]
