@@ -317,7 +317,8 @@ impl Frame {
             key(b).cmp(&key(a))
         });
 
-        let (mut panes, branches) = group_tokens(&ordered, &tree, spaces, &shows);
+        let (mut panes, mut branches) = group_tokens(&ordered, &tree, spaces, &shows);
+        branches.extend(split_branches(&ordered, &tree));
         for agent in agents {
             let show = shows[agent.pane.as_str()];
             let tokens = panes.entry(agent.pane.clone()).or_default();
@@ -552,9 +553,30 @@ impl Place {
     }
 }
 
+fn corner(sibling_below: bool) -> &'static str {
+    if sibling_below { "├─ " } else { "└─ " }
+}
+
 fn branch(indent: &str, sibling_below: bool) -> String {
-    let corner = if sibling_below { "├─ " } else { "└─ " };
-    format!("{indent}{corner}{WORKTREE_MARK}")
+    format!("{indent}{}{WORKTREE_MARK}", corner(sibling_below))
+}
+
+fn split_branches<'a>(ordered: &[&'a Agent], tree: &Tree) -> HashMap<&'a str, String> {
+    let shares_tab = |a: &Agent, b: &Agent| !a.tab.is_empty() && a.tab == b.tab;
+    ordered
+        .windows(2)
+        .enumerate()
+        .filter(|(_, pair)| shares_tab(pair[0], pair[1]))
+        .map(|(index, pair)| {
+            let agent = pair[1];
+            let below = ordered
+                .get(index + 2)
+                .is_some_and(|next| shares_tab(agent, next));
+            let nested = tree.nested(&agent.workspace);
+            let indent = if nested { NESTED_INDENT } else { "" };
+            (agent.pane.as_str(), format!("{indent}{}", corner(below)))
+        })
+        .collect()
 }
 
 fn group_tokens<'a>(
@@ -900,6 +922,22 @@ mod tests {
             assert_eq!(drawing.panes[pane]["group"].as_deref(), Some("api"));
             assert_eq!(drawing.panes[pane]["title_idle"].as_deref(), Some("fix it"));
         }
+    }
+
+    #[test]
+    fn panes_of_one_tab_hang_off_the_first() {
+        let agents = [("a", "t"), ("b", "t"), ("c", "t"), ("d", "other")].map(|(pane, tab)| {
+            let mut agent = agent(pane, "w", "idle");
+            agent["tab_id"] = tab.into();
+            agent
+        });
+        let activity = json!({"a": 9 * MIN, "b": 8 * MIN, "c": 7 * MIN});
+        let drawing = draw(&mut Frame::restore(&activity), &agents, &[], 100 * MIN);
+        let title = |pane: &str| drawing.panes[pane]["title_idle"].clone().unwrap();
+        assert_eq!(title("a"), "fix it");
+        assert_eq!(title("b"), "├─ fix it");
+        assert_eq!(title("c"), "└─ fix it");
+        assert_eq!(title("d"), "fix it");
     }
 
     #[test]
