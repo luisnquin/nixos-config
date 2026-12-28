@@ -41,7 +41,7 @@ static const Wrapper wrappers[] = {
     {"sudo", "CDghpRrTtUu", 0}, {"doas", "Cu", 0},   {"env", "uC", 0},       {"command", "", 0},
     {"builtin", "", 0},         {"exec", "a", 0},    {"time", "fo", 0},      {"nice", "n", 0},
     {"ionice", "cnpPu", 0},     {"nohup", "", 0},    {"setsid", "", 0},      {"stdbuf", "ioe", 0},
-    {"timeout", "ks", 1},       {"watch", "nq", 0},  {"xargs", "adEILnPs", 0}, {"rtk", "", 0},
+    {"timeout", "ks", 1},       {"watch", "nq", 0},  {"xargs", "adEILnPs", 0}, {"rtk", "", 0},      {"proxy", "", 0},
     {"flock", "wE", 1},         {"direnv", "", 2},
 };
 
@@ -416,7 +416,7 @@ static bool may_be_path(const char *s, const char *cwd) {
 static bool checkout_discards(const Word *w, size_t n, const char *cwd) {
   const char *operand = NULL;
   if (has_flag(w, n, 'f', "--force")) return true;
-  if (has_flag(w, n, 'b', "--orphan") || has_flag(w, n, 'B', "--orphan")) return false;
+  if (has_flag(w, n, 'b', "--orphan") || has_flag(w, n, 'B', "--detach")) return false;
   for (size_t i = 1; i < n; i++) {
     if (eq(w[i].text, "--")) return i + 1 < n;
     if (is_option(&w[i])) continue;
@@ -433,15 +433,15 @@ static bool discards_changes(const Word *w, size_t n, const char *cwd) {
   return eq(w->text, "reset") && has_word(w, n, "--hard");
 }
 
-static void check_git(const Word *w, size_t n, const Scope *scope) {
+static void check_git(const Word *w, size_t n, bool xargs, const Scope *scope) {
   char *dir = scope->cwd;
   size_t i = 1;
   if (scope->remote) return;
   for (; i < n && is_option(&w[i]); i += option_width(w[i].text, "Cc"))
     if (eq(w[i].text, "-C") && i + 1 < n) dir = resolve(w[i + 1].text, dir);
-  if (i >= n || !discards_changes(w + i, n - i, dir)) return;
   if (!dir) dir = start;
-  if (!dir) return;
+  if (i >= n || !dir) return;
+  if (!(xargs && eq(w[i].text, "checkout")) && !discards_changes(w + i, n - i, dir)) return;
   for (size_t k = 0; k < discards.n; k++)
     if (eq(discards.v[k], dir)) return;
   discards.v = grow(discards.v, &discards.cap, discards.n + 1, sizeof *discards.v);
@@ -463,14 +463,14 @@ static void check_claude_only(const Command *c, const char *name, const Word *w,
     if (eq(name, searchers[i].name)) check_searcher(&searchers[i], w, n, c->has_stdin || xargs, scope->cwd);
 }
 
-static void descend(const Command *c, const char *name, const Word *w, size_t n, Scope *scope) {
+static void descend(const Command *c, const char *name, const Word *w, size_t n, bool xargs, Scope *scope) {
   if (one_of(name, shells)) check_shell(c, w, n, *scope);
   else if (eq(name, "ssh")) check_ssh(c, w, n, *scope);
   else if (eq(name, "eval")) parse_words(w + 1, n - 1, scope);
   else if (eq(name, "find")) check_find(w, n, scope);
   else if (eq(name, "cd") || eq(name, "pushd")) change_directory(w, n, scope);
   else if (!strncmp(name, "nix", 3)) check_nix(w, n, scope);
-  else if (eq(name, "git")) check_git(w, n, scope);
+  else if (eq(name, "git")) check_git(w, n, xargs, scope);
 }
 
 unsigned shell_command(const Command *c, Scope *scope) {
@@ -486,7 +486,7 @@ unsigned shell_command(const Command *c, Scope *scope) {
   if (runs_convex(name, w, n)) deny(CONVEX);
   if (merges(name, w, n)) deny(MERGE);
   if (policy.claude) check_claude_only(c, name, w, n, xargs, scope);
-  descend(c, name, w, n, scope);
+  descend(c, name, w, n, xargs, scope);
 
   if (eq(name, "pgrep") || eq(name, "pidof")) return RAN_PGREP;
   return eq(name, "seq") ? RAN_SEQ : 0;
