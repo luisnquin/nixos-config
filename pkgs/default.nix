@@ -7,6 +7,7 @@ pkgs:
   agent-picker = pkgs.callPackage ./agent-picker {};
   cccstatusline = pkgs.callPackage ./cccstatusline {};
   pile = pkgs.callPackage ./pile {};
+  dawdle = pkgs.callPackage ./dawdle {};
   drift = pkgs.callPackage ./drift {};
   herdr-autoname = pkgs.callPackage ./herdr-autoname {};
   herdr-freezer = pkgs.callPackage ./herdr-freezer {};

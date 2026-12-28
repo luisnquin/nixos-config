@@ -23,7 +23,7 @@ in {
     ./hooks.nix
   ];
 
-  home.packages = [pkgs.llm-agents.claude-agent-acp];
+  home.packages = [pkgs.llm-agents.claude-agent-acp pkgs.dawdle];
 
   # not `programs.claude-code.plugins`: its per-entry links put mod files
   # outside the plugin directory, which claude refuses. Copied, not linked:
@@ -99,7 +99,7 @@ in {
       model = "opus";
       effortLevel = "high";
       language = "english";
-      cleanupPeriodDays = 90;
+      cleanupPeriodDays = 180;
       tui = "fullscreen";
       showThinkingSummaries = true;
       autoCompactWindow = 200000;

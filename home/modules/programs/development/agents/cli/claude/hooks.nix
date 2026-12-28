@@ -9,6 +9,7 @@
   cbm = lib.getExe pkgs.codebase-memory-mcp;
   phone = lib.getExe pkgs.phone;
   redactSecrets = lib.getExe pkgs.redact-secrets;
+  recordCall = "${lib.getExe pkgs.dawdle} record || true";
   herdrSession = kit.mkHerdrSessionCmd "claude";
   herdrTmux = ''[ -n "''${TMUX_PANE:-}" ] && env -u HERDR_PANE_ID -u HERDR_SOCKET_PATH HERDR_SESSION=hub ${lib.getExe pkgs.herdr-tmux-bridge} adopt "$TMUX_PANE" >/dev/null 2>&1 || true'';
   diffReview = pkgs.writeShellApplication {
@@ -93,10 +94,11 @@ in {
           matcher = "Edit|Write|MultiEdit|NotebookEdit";
           commands = ["${lib.getExe diffReview} 2>/dev/null || true"];
         })
+        (kit.mkCmdEntry {commands = [recordCall];})
       ];
       PostToolUseFailure = [
         (kit.mkCmdEntry {
-          commands = [(kit.mkAudioCmd [kit.sounds.ifvfrs])];
+          commands = [(kit.mkAudioCmd [kit.sounds.ifvfrs]) recordCall];
         })
       ];
       UserPromptSubmit = [
