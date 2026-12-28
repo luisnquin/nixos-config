@@ -60,6 +60,8 @@ static const char *const shells[] = {"sh", "bash", "zsh", "dash", "ksh", NULL};
 
 static Policy policy;
 static const char *verdict;
+static char *start;
+static Paths discards;
 
 static void deny(const char *reason) {
   if (!verdict) verdict = reason;
@@ -392,6 +394,60 @@ static bool merges(const char *name, const Word *w, size_t n) {
   return eq(name, "git") && i < n && eq(w[i].text, "merge") && !has_word(w, n, "--abort");
 }
 
+static bool has_flag(const Word *w, size_t n, char letter, const char *name) {
+  for (size_t i = 1; i < n && !eq(w[i].text, "--"); i++) {
+    const char *s = w[i].text;
+    if (eq(s, name)) return true;
+    if (s[0] != '-' || s[1] == '-') continue;
+    for (s++; *s; s++) {
+      if (*s == letter) return true;
+      if (strchr("sbB", *s)) break;
+    }
+  }
+  return false;
+}
+
+static bool may_be_path(const char *s, const char *cwd) {
+  struct stat st;
+  char *path = resolve(s, cwd);
+  return !path || strpbrk(s, "*?[") || stat(path, &st) == 0;
+}
+
+static bool checkout_discards(const Word *w, size_t n, const char *cwd) {
+  const char *operand = NULL;
+  if (has_flag(w, n, 'f', "--force")) return true;
+  if (has_flag(w, n, 'b', "--orphan") || has_flag(w, n, 'B', "--orphan")) return false;
+  for (size_t i = 1; i < n; i++) {
+    if (eq(w[i].text, "--")) return i + 1 < n;
+    if (is_option(&w[i])) continue;
+    if (operand) return true;
+    operand = w[i].text;
+  }
+  return operand && may_be_path(operand, cwd);
+}
+
+static bool discards_changes(const Word *w, size_t n, const char *cwd) {
+  if (eq(w->text, "checkout")) return checkout_discards(w, n, cwd);
+  if (eq(w->text, "restore")) return has_flag(w, n, 'W', "--worktree") || !has_flag(w, n, 'S', "--staged");
+  if (eq(w->text, "switch")) return has_flag(w, n, 'f', "--force") || has_flag(w, n, 'f', "--discard-changes");
+  return eq(w->text, "reset") && has_word(w, n, "--hard");
+}
+
+static void check_git(const Word *w, size_t n, const Scope *scope) {
+  char *dir = scope->cwd;
+  size_t i = 1;
+  if (scope->remote) return;
+  for (; i < n && is_option(&w[i]); i += option_width(w[i].text, "Cc"))
+    if (eq(w[i].text, "-C") && i + 1 < n) dir = resolve(w[i + 1].text, dir);
+  if (i >= n || !discards_changes(w + i, n - i, dir)) return;
+  if (!dir) dir = start;
+  if (!dir) return;
+  for (size_t k = 0; k < discards.n; k++)
+    if (eq(discards.v[k], dir)) return;
+  discards.v = grow(discards.v, &discards.cap, discards.n + 1, sizeof *discards.v);
+  discards.v[discards.n++] = dir;
+}
+
 static bool removes_dynamic(const char *name, const Word *w, size_t n) {
   if (!eq(name, "rm")) return false;
   for (size_t i = 1; i < n; i++)
@@ -414,6 +470,7 @@ static void descend(const Command *c, const char *name, const Word *w, size_t n,
   else if (eq(name, "find")) check_find(w, n, scope);
   else if (eq(name, "cd") || eq(name, "pushd")) change_directory(w, n, scope);
   else if (!strncmp(name, "nix", 3)) check_nix(w, n, scope);
+  else if (eq(name, "git")) check_git(w, n, scope);
 }
 
 unsigned shell_command(const Command *c, Scope *scope) {
@@ -439,9 +496,13 @@ const char *check_command(const char *command, char *cwd, Policy with) {
   Scope scope = {.cwd = cwd};
   policy = with;
   verdict = NULL;
+  start = cwd;
+  discards.n = 0;
   shell_parse(command, strlen(command), &scope);
   return verdict;
 }
+
+Paths check_discards(void) { return discards; }
 
 const char *check_search(const char *path, char *cwd) {
   verdict = NULL;

@@ -1,6 +1,7 @@
 {
   lib,
   stdenv,
+  gitMinimal,
 }:
 stdenv.mkDerivation {
   pname = "agent-guard";
@@ -20,6 +21,7 @@ stdenv.mkDerivation {
   '';
 
   doCheck = true;
+  nativeCheckInputs = [gitMinimal];
   checkPhase = ''
     runHook preCheck
     $CC -g test/rules.c src/rules.c src/shell.c src/util.c -o test-rules

@@ -115,6 +115,34 @@ static const Case cases[] = {
     {NULL, "echo $(( 1 << 2 )) ${x:-$(date"},
 };
 
+static const Case discards[] = {
+    {"/r", "git checkout HEAD -- src"},
+    {"/r", "git checkout -- a.c 2>&1"},
+    {"/r", "git checkout HEAD~1 a.c"},
+    {"/r", "git checkout '*.c'"},
+    {"/r", "git checkout -qf main"},
+    {"/r", "git restore a.c"},
+    {"/r", "git restore -SW a.c"},
+    {"/r", "git restore --staged --worktree a.c"},
+    {"/r", "git restore -sSTABLE a.c"},
+    {"/r", "git reset -q --hard HEAD~1"},
+    {"/r", "git switch --discard-changes main"},
+    {"/r/sub", "git -c x.y=z -C sub checkout -- a.c"},
+    {"/r/sub", "cd sub && rtk git checkout -- a.c"},
+    {"/r", "cd \"$(git rev-parse --show-toplevel)\" && git checkout -- a.c"},
+    {"/r", "bash -c 'git reset --hard'"},
+    {NULL, "git checkout main 2>/dev/null"},
+    {NULL, "git checkout -b fix origin/main"},
+    {NULL, "git checkout -B fix origin/main"},
+    {NULL, "git restore --staged a.c"},
+    {NULL, "git restore -S a.c"},
+    {NULL, "git reset HEAD a.c"},
+    {NULL, "git reset --soft HEAD~1"},
+    {NULL, "git switch main"},
+    {NULL, "git commit -m 'git checkout -- a.c'"},
+    {NULL, "ssh rose 'git reset --hard'"},
+};
+
 static int failures;
 
 static void expect(const char *what, const char *got, const char *want) {
@@ -143,6 +171,21 @@ int main(void) {
   expect("background loop", check_command("while :; do sleep 1; done", cwd, background), NULL);
   expect("codex rm", check_command("rm $x", cwd, codex), NULL);
   expect("codex pkill", check_command("pkill x", cwd, codex), KILL);
+
+  char repo[] = "/r";
+  for (size_t i = 0; i < sizeof discards / sizeof *discards; i++) {
+    expect(discards[i].command, check_command(discards[i].command, repo, codex), NULL);
+    Paths dirs = check_discards();
+    const char *want = discards[i].denied_for, *got = dirs.n ? dirs.v[0] : NULL;
+    if (dirs.n > 1 || (want ? !got || strcmp(got, want) : got != NULL)) {
+      printf("FAIL %s\n  want snapshot of %s\n  got  %s\n", discards[i].command, want ? want : "nothing", got ? got : "nothing");
+      failures++;
+    }
+  }
+  check_command("git checkout .config", home, codex);
+  if (check_discards().n != 1) puts("FAIL checkout of an existing path"), failures++;
+  check_command("git checkout -- a; git restore b; cd sub && git restore c", repo, codex);
+  if (check_discards().n != 2) puts("FAIL two directories in one command"), failures++;
 
   char *deep = calloc(1, 400001);
   for (int i = 0; deep && i < 200000; i++) memcpy(deep + 2 * i, "$(", 2);

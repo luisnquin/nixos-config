@@ -1,5 +1,6 @@
 #include "json.h"
 #include "rules.h"
+#include "snapshot.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -14,13 +15,20 @@ static int fail(const char *what) {
   return 1;
 }
 
-static int decide(const char *decision, const char *reason) {
+static int answer(const char *decision, const char *reason, const char *context) {
   Buf b = {0};
-  json_quote(&b, reason);
-  printf(
-      "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"%s\","
-      "\"permissionDecisionReason\":%s}}\n",
-      decision, b.p);
+  if (!decision && !context) return 0;
+  printf("{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\"");
+  if (decision) {
+    json_quote(&b, reason);
+    printf(",\"permissionDecision\":\"%s\",\"permissionDecisionReason\":%s", decision, b.p);
+  }
+  if (context) {
+    b.n = 0;
+    json_quote(&b, context);
+    printf(",\"additionalContext\":%s", b.p);
+  }
+  puts("}}");
   return 0;
 }
 
@@ -66,12 +74,14 @@ static bool account_email(const char **email) {
   return root != NULL;
 }
 
-static int check_email(const Json *input) {
+static int check_email(const Json *input, const char *context) {
   const char *email = NULL;
-  if (!account_email(&email)) return fail("the account email could not be read from .claude.json");
-  if (!email || !*email) return 0;
-  if (!mentions(input, email) && !mentions(input, encoded(email))) return 0;
-  return decide("ask", "tool input contains the account email address");
+  if (!account_email(&email)) {
+    int status = fail("the account email could not be read from .claude.json");
+    return context ? answer(NULL, NULL, context) : status;
+  }
+  bool leaks = email && *email && (mentions(input, email) || mentions(input, encoded(email)));
+  return answer(leaks ? "ask" : NULL, "tool input contains the account email address", context);
 }
 
 static const char *check_tool(const char *tool, const Json *input, char *cwd, bool claude) {
@@ -98,6 +108,8 @@ int main(int argc, char **argv) {
 
   const char *cwd = json_string(event, "cwd");
   const char *reason = check_tool(tool, input, (char *)cwd, claude);
-  if (reason) return decide("deny", reason);
-  return claude ? check_email(input) : 0;
+  if (reason) return answer("deny", reason, NULL);
+  Buf warning = {0};
+  snapshot_all(&warning, check_discards(), json_string(input, "command"));
+  return claude ? check_email(input, warning.p) : answer(NULL, NULL, warning.p);
 }
