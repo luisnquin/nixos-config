@@ -106,8 +106,8 @@ in {
           src = pkgs.fetchFromGitHub {
             owner = "0xc000022070";
             repo = "skills";
-            rev = "295128615fd002171343cd5b2c46bdef513422c5";
-            sha256 = "sha256-Su5fARberjmbvF4gk/XzawFVlfvcGKJDx/pjN1wpQk4=";
+            rev = "5e3cb48c98494953b004ea6d17a538bdae7bbcc6";
+            sha256 = "sha256-rCi8mNWSlZ7PtW8RQW/C2yPB059bLpL+BoomFuSICkU=";
           };
         } {
           plugins = [
@@ -118,6 +118,7 @@ in {
             "socratic-debate"
             "counter-attack"
             "app-taste"
+            "app-guidelines"
             "qa-fleet"
             "adversarial-tests"
             "nix-layout"
