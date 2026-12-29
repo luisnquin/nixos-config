@@ -217,46 +217,70 @@ echo "$pid"; date +%s; ps -o etime= -p "$pid""#;
 pub async fn install(at: &Where, udid: &str, path: &std::path::Path) -> Result<Option<String>> {
     check(udid)?;
 
-    let bundle = match at.host() {
+    let Some(host) = at.host() else {
         // already on the filesystem simctl opens
-        None => path.display().to_string(),
-        Some(host) => {
-            let name = path
-                .file_name()
-                .ok_or_else(|| anyhow!("{} has no file name", path.display()))?
-                .to_string_lossy()
-                .to_string();
-
-            let remote = format!("/tmp/phone-install/{name}");
-
-            let mkdir = ssh::command(host)
-                .arg("mkdir -p /tmp/phone-install")
-                .status();
-
-            tokio::time::timeout(Duration::from_secs(20), mkdir).await??;
-
-            let scp = crate::child::Command::new("scp")
-                .args(["-q", "-r", "-o", "BatchMode=yes"])
-                .arg(path)
-                .arg(format!("{host}:{remote}"))
-                .status();
-
-            let status = tokio::time::timeout(Duration::from_secs(180), scp).await??;
-
-            if !status.success() {
-                bail!("could not copy {} to {host}", path.display());
-            }
-
-            remote
-        }
+        return install_from(at, udid, &path.display().to_string()).await;
     };
 
+    let name = path
+        .file_name()
+        .ok_or_else(|| anyhow!("{} has no file name", path.display()))?
+        .to_string_lossy();
+
+    let dir = staging(at).await?;
+    let bundle = format!("{dir}/{name}");
+
+    let installed = async {
+        copy(host, path, &bundle).await?;
+        install_from(at, udid, &bundle).await
+    }
+    .await;
+
+    let _ = at.exec("rm -rf \"$1\"", &[&dir], Duration::from_secs(20)).await;
+
+    installed
+}
+
+/// A directory of its own per install: `scp -r` onto a bundle left there by an
+/// earlier one copies into it, and simctl then installs the earlier one again.
+async fn staging(at: &Where) -> Result<String> {
+    let ran = at
+        .exec("mktemp -d /tmp/phone-install.XXXXXX", &[], Duration::from_secs(20))
+        .await?;
+    let dir = ran.text();
+
+    landed(at, "mktemp", ran)?;
+
+    if !dir.starts_with("/tmp/phone-install.") {
+        bail!("{} made no directory to copy the bundle to", at.label());
+    }
+
+    Ok(dir)
+}
+
+async fn copy(host: &str, path: &std::path::Path, remote: &str) -> Result<()> {
+    let scp = crate::child::Command::new("scp")
+        .args(["-q", "-r", "-o", "BatchMode=yes"])
+        .arg(path)
+        .arg(format!("{host}:{remote}"))
+        .status();
+
+    let status = tokio::time::timeout(Duration::from_secs(180), scp).await??;
+
+    if !status.success() {
+        bail!("could not copy {} to {host}", path.display());
+    }
+
+    Ok(())
+}
+
+async fn install_from(at: &Where, udid: &str, bundle: &str) -> Result<Option<String>> {
     // simctl writes what went wrong to stdout as often as to stderr, and only
     // one of the two carries the status back
     let ran = at
         .exec(
             "xcrun simctl install \"$1\" \"$2\" >&2 || exit\n/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' \"$2/Info.plist\" 2>/dev/null\nexit 0",
-            &[udid, &bundle],
+            &[udid, bundle],
             Duration::from_secs(120),
         )
         .await?;
@@ -534,6 +558,19 @@ fn already_down(said: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn two_installs_never_share_a_staging_directory() {
+        let first = staging(&Where::Here).await.unwrap();
+        let second = staging(&Where::Here).await.unwrap();
+
+        assert_ne!(first, second);
+
+        for dir in [first, second] {
+            assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
+            std::fs::remove_dir(dir).unwrap();
+        }
+    }
 
     #[test]
     fn reads_the_runtime_out_of_the_key() {
