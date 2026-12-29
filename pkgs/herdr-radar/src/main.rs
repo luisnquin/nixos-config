@@ -1,3 +1,4 @@
+mod feed;
 mod frame;
 mod herdr;
 mod tabline;
@@ -32,8 +33,9 @@ fn main() -> ExitCode {
     let result = match env::args().nth(1).as_deref() {
         None => launch(),
         Some("daemon") => daemon(),
+        Some("feed") => feed::run(&Herdr::new(herdr::socket_path(), PLUGIN_ID)),
         Some(_) => {
-            eprintln!("usage: herdr-radar [daemon]");
+            eprintln!("usage: herdr-radar [daemon|feed]");
             return ExitCode::from(2);
         }
     };
@@ -44,6 +46,10 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+fn now_ms() -> u64 {
+    UNIX_EPOCH.elapsed().unwrap_or_default().as_millis() as u64
 }
 
 fn launch() -> io::Result<()> {
@@ -195,7 +201,7 @@ impl Radar {
 
     fn render(&mut self) -> Option<Duration> {
         let started = Instant::now();
-        let now = UNIX_EPOCH.elapsed().unwrap_or_default().as_millis() as u64;
+        let now = now_ms();
         let agents: Vec<Agent> = self
             .herdr
             .list("agent.list", "agents")?

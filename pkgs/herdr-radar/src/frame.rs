@@ -107,16 +107,16 @@ impl Show {
 }
 
 pub struct Agent {
-    pane: String,
+    pub pane: String,
     tab: String,
-    workspace: String,
+    pub workspace: String,
     terminal: String,
-    status: String,
+    pub status: String,
     vendor: String,
-    title: String,
-    focused: bool,
+    pub title: String,
+    pub focused: bool,
     hook_owned: bool,
-    showing: Option<String>,
+    pub showing: Option<String>,
 }
 
 impl Agent {
@@ -206,7 +206,7 @@ impl Spaces {
         spaces
     }
 
-    fn label<'a>(&'a self, id: &'a str) -> &'a str {
+    pub fn label<'a>(&'a self, id: &'a str) -> &'a str {
         self.labels.get(id).map_or(id, String::as_str)
     }
 }
