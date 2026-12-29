@@ -106,8 +106,8 @@ in {
           src = pkgs.fetchFromGitHub {
             owner = "0xc000022070";
             repo = "skills";
-            rev = "ffeca5ede306cc6143d50a39b336a815e228e0e4";
-            sha256 = "sha256-x+HDiy/kueZYjzMkaH0+hlF3L0MjBgvQ+GwRBbqQZCg=";
+            rev = "295128615fd002171343cd5b2c46bdef513422c5";
+            sha256 = "sha256-Su5fARberjmbvF4gk/XzawFVlfvcGKJDx/pjN1wpQk4=";
           };
         } {
           plugins = [
@@ -117,6 +117,7 @@ in {
             "commit"
             "socratic-debate"
             "counter-attack"
+            "app-taste"
             "qa-fleet"
             "adversarial-tests"
             "nix-layout"
@@ -141,6 +142,7 @@ in {
           };
         } {
           plugins = ["taste-skill"];
+          rename.taste-skill = "web-taste";
         })
     ];
   };
