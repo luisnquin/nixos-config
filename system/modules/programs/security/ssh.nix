@@ -1,6 +1,7 @@
 {
   config,
   inputs,
+  lib,
   libx,
   pkgs,
   user,
@@ -18,8 +19,16 @@
     "sntrup761x25519-sha512"
     "sntrup761x25519-sha512@openssh.com"
   ];
+
+  agentFeedKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDGe8bGhOGNFhaA17VPnCREu2ZW35Q4Z6yhKrLpksWci";
 in {
   programs.mosh.enable = true;
+
+  # Lets chimera's monitor show the herdr agents. herdr's own socket can type
+  # into panes, so it never leaves this host; the key only gets the feed.
+  users.users.${user.alias}.openssh.authorizedKeys.keys = [
+    ''restrict,from="100.64.0.0/10,fd7a:115c:a1e0::/48",command="HERDR_SOCKET_PATH=/home/${user.alias}/.config/herdr/sessions/hub/herdr.sock ${lib.getExe pkgs.herdr-radar} feed" ${agentFeedKey} agent-feed@chimera''
+  ];
 
   programs.ssh.kexAlgorithms = pqKex;
 
@@ -87,6 +96,8 @@ in {
         #!${pkgs.runtimeShell}
 
         [ "$USER" = chi-builder ] && exit 0
+        # Reconnects on every monitor replug and every resume.
+        grep -qsF "${agentFeedKey}" "$SSH_USER_AUTH" && exit 0
 
         client_ip="''${SSH_CONNECTION%% *}"
         state_dir="''${XDG_RUNTIME_DIR:-/tmp}/sshrc-ntfy"
@@ -128,6 +139,7 @@ in {
         AllowUsers = [user.alias];
         X11Forwarding = false;
         AllowAgentForwarding = false;
+        ExposeAuthInfo = true;
         ClientAliveCountMax = 3;
         ClientAliveInterval = 60;
         KexAlgorithms = pqKex ++ ["ecdh-sha2-nistp384"];
