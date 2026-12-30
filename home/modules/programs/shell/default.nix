@@ -24,8 +24,11 @@
     starship.enable = true;
     tmux = {
       enable = true;
-      # Replaced by the attach-or-create launcher in programs/terminal.
-      autoStart = false;
+      autoStart = {
+        enable = true;
+        skipEnv = ["HERDR_ENV" "HC_TERMINAL_ID" "REX_BLOCK" "SSH_CONNECTION"];
+        ignoreSessions = ["drop"];
+      };
       status = {
         ssh.enable = true;
         gpg.enable = true;
