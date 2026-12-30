@@ -106,8 +106,8 @@ in {
           src = pkgs.fetchFromGitHub {
             owner = "0xc000022070";
             repo = "skills";
-            rev = "5e3cb48c98494953b004ea6d17a538bdae7bbcc6";
-            sha256 = "sha256-rCi8mNWSlZ7PtW8RQW/C2yPB059bLpL+BoomFuSICkU=";
+            rev = "6949f8ac8affa28a4f5159db0bd7d877c86310c1";
+            sha256 = "sha256-gIiTA4g59i6P0WI6v3EvWsSugudsBkM7CvjWhSZQZ3E=";
           };
         } {
           plugins = [
