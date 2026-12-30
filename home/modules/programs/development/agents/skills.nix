@@ -128,6 +128,7 @@ in {
             "nix-upgrade"
             "nix-infra"
             "optimize-deps"
+            "upgrade-deps"
             "cleanup-disk"
             "sunat"
             "perl-scripting"
