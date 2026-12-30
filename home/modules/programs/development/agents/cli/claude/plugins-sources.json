@@ -5,12 +5,6 @@
     "rev": "f8c5e7a1dcb71b10cb74586224b5401f3de5db28",
     "hash": "sha256-lmJbRtHsAN/rxqzm5hzxxu8lx+iiqRCtocJ7YET03Lg="
   },
-  "chat-clean": {
-    "owner": "achammah",
-    "repo": "claude-chat-clean",
-    "rev": "ea50e19b5c3b39665cb06ff205323660889fcc85",
-    "hash": "sha256-PK9Gb38yx8axpanoE91423sAsGovEA69MzGsyW7LjWY="
-  },
   "oikon48": {
     "owner": "oikon48",
     "repo": "prompt-rail",

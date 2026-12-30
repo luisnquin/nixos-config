@@ -1,0 +1,6 @@
+{
+  "name": "chat-clean",
+  "version": "1.0.0",
+  "description": "Fold each turn's tool calls into one line, beside a you / claude name column",
+  "types": "./types/index.d.ts"
+}

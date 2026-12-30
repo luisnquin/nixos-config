@@ -6,6 +6,7 @@ pkgs:
   agent-guard = pkgs.callPackage ./agent-guard {};
   agent-picker = pkgs.callPackage ./agent-picker {};
   cccstatusline = pkgs.callPackage ./cccstatusline {};
+  chat-clean = pkgs.callPackage ./chat-clean {};
   pile = pkgs.callPackage ./pile {};
   dawdle = pkgs.callPackage ./dawdle {};
   drift = pkgs.callPackage ./drift {};

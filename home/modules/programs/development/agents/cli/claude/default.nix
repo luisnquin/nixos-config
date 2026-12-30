@@ -8,17 +8,6 @@
   kit = mkAgentKit {};
   sources = builtins.mapAttrs (_: pkgs.fetchFromGitHub) (lib.importJSON ./plugins-sources.json);
 
-  chatClean = pkgs.applyPatches {
-    name = "chat-clean";
-    src = sources.chat-clean;
-    postPatch = ''
-      substituteInPlace hooks/register.tsx \
-        --replace-fail 'clock.every(70,' 'clock.every(560,' \
-        --replace-fail 'sweepRef)) ?? 0) >> 3) % 4' 'sweepRef)) ?? 0)) % 4' \
-        --replace-fail 'clock.every(120,' 'clock.every(240,'
-    '';
-  };
-
   dawdleAlert = pkgs.writeShellApplication {
     name = "dawdle-alert";
     runtimeInputs = [pkgs.dawdle pkgs.libnotify];
@@ -73,7 +62,7 @@ in {
       }
       run mkdir -p "${skills}" "${stamps}"
       claudeMod phone ${pkgs.phone.claudePlugin}
-      claudeMod chat-clean ${chatClean}
+      claudeMod chat-clean ${pkgs.chat-clean}
     '';
 
   programs.claude-code = {
