@@ -1,0 +1,3 @@
+{
+  programs.nib.enable = true;
+}

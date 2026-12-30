@@ -1,15 +1,15 @@
 {
+  config,
   inputs,
   pkgs,
   system,
   ...
 }: let
-  nib = inputs.nib.packages.${system};
   biomeFormat = {
     formatter.language_server.name = "biome";
   };
 in {
-  xdg.dataFile."zed/extensions/installed/nib".source = nib.zed-extension;
+  xdg.dataFile."zed/extensions/installed/nib".source = inputs.nib.packages.${system}.zed-extension;
 
   programs.zed-editor = {
     enable = true;
@@ -69,7 +69,7 @@ in {
       gopls
       lua-language-server
       neocmakelsp
-      nib.default
+      config.programs.nib.package
       nodejs
       package-version-server
       rust-analyzer

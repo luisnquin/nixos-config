@@ -16,6 +16,7 @@
     ./encore
     ./etc.nix
     ./linear.nix
+    ./nix.nix
     ./node.nix
     ./pen.nix
     ./processors.nix
