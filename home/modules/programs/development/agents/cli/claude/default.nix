@@ -1,11 +1,14 @@
 {
   mkAgentKit,
   config,
+  inputs,
+  system,
   pkgs,
   lib,
   ...
 }: let
   kit = mkAgentKit {};
+  nib = inputs.nib.packages.${system}.default;
   sources = builtins.mapAttrs (_: pkgs.fetchFromGitHub) (lib.importJSON ./plugins-sources.json);
 
   dawdleAlert = pkgs.writeShellApplication {
@@ -21,7 +24,7 @@ in {
     ./hooks.nix
   ];
 
-  home.packages = [pkgs.llm-agents.claude-agent-acp pkgs.dawdle];
+  home.packages = [pkgs.llm-agents.claude-agent-acp pkgs.dawdle nib];
 
   systemd.user = {
     services.dawdle-alert = {
@@ -71,6 +74,11 @@ in {
     package = pkgs.llm-agents.claude-code;
     enableMcpIntegration = true;
     mcpServers = kit.mkMcpServers {};
+    lspServers.nib = {
+      command = lib.getExe nib;
+      args = ["lsp"];
+      extensionToLanguage.".nix" = "nix";
+    };
 
     hooks = {
       "rtk-rewrite.sh" = let
