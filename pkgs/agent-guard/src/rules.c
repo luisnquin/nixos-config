@@ -18,9 +18,10 @@ static const char KILL[] =
 static const char HUB[] =
     "This stops the user's herdr hub or tmux server and every agent pane in it. Ask the user to do it.";
 static const char FLAKE[] =
-    "A local path: flake ref ignores .gitignore and copies the whole directory into the store on every "
-    "call (zen-browser-flake/desktop is 5.8G; a loop of these saturated the disk). Use the git ref: "
-    "`.`, an absolute path, `git+file://<dir>`, or builtins.getFlake (toString <dir>).";
+    "A local path: flake ref, or builtins.getFlake on a bare path, ignores .gitignore and copies the "
+    "whole directory, .env included, into the store on every call (three copies of one project took "
+    "57G). Use the git ref: `.` or an absolute path on the command line, "
+    "builtins.getFlake \"git+file://<dir>\" in an expression.";
 static const char PROFILE[] =
     "nix profile installs packages the dotfiles do not declare and converts the user profile to a format "
     "that home-manager empties on every switch. Use nix run or nix shell for a one-off, or declare the "
@@ -353,6 +354,19 @@ static bool local_path_ref(const char *s) {
   return false;
 }
 
+static bool gets_bare_path(const char *s) {
+  static const char *const paths[] = {"toString", "builtins.toString", "\"/", "\"$PWD", "\"${toString", NULL};
+  static const char store[] = "\"/nix/store/";
+  while ((s = strstr(s, "getFlake"))) {
+    s += strlen("getFlake");
+    s += strspn(s, " \t\n(");
+    if (!strncmp(s, store, sizeof store - 1)) continue;
+    for (const char *const *p = paths; *p; p++)
+      if (!strncmp(s, *p, strlen(*p))) return true;
+  }
+  return false;
+}
+
 static bool changes_profile(const Word *w, size_t n) {
   static const char *const ends[] = {"--", "-c", "--command", NULL};
   static const char *const changes[] = {"add", "install", "remove", "rollback", "upgrade", NULL};
@@ -367,7 +381,7 @@ static bool changes_profile(const Word *w, size_t n) {
 static void check_nix(const Word *w, size_t n, Scope *scope) {
   if (eq(base(w->text), "nix") && changes_profile(w, n)) deny(PROFILE);
   for (size_t i = 1; i < n; i++) {
-    if (local_path_ref(w[i].text)) deny(FLAKE);
+    if (local_path_ref(w[i].text) || gets_bare_path(w[i].text)) deny(FLAKE);
     if (!eq(w[i].text, "-c") && !eq(w[i].text, "--command")) continue;
     if (!has_word(w, i, "develop") && !has_word(w, i, "shell")) continue;
     Command c = {.w = w + i + 1, .n = n - i - 1};
