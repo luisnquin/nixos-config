@@ -240,6 +240,28 @@
         "type": "github"
       }
     },
+    "fenix": {
+      "inputs": {
+        "nixpkgs": [
+          "nib",
+          "nixpkgs"
+        ],
+        "rust-analyzer-src": "rust-analyzer-src"
+      },
+      "locked": {
+        "lastModified": 1798473549,
+        "narHash": "sha256-Yyo2hrZHmHMK6QYpovN/RPk/NnmwRr+/rH1SkHpu1ME=",
+        "owner": "nix-community",
+        "repo": "fenix",
+        "rev": "d5e5055f2e7109b55df0c4ef32187ecf7cd4830f",
+        "type": "github"
+      },
+      "original": {
+        "owner": "nix-community",
+        "repo": "fenix",
+        "type": "github"
+      }
+    },
     "flake-compat": {
       "flake": false,
       "locked": {
@@ -1077,6 +1099,27 @@
         "type": "github"
       }
     },
+    "nib": {
+      "inputs": {
+        "fenix": "fenix",
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1798569778,
+        "narHash": "sha256-DGjKdBecDTS30nb7tbRZsNtIOZSAi0E75ICd7hSbJvk=",
+        "owner": "manic-systems",
+        "repo": "nib",
+        "rev": "40ff5aa02bc99da986bdfddbb3b9435e524523cf",
+        "type": "github"
+      },
+      "original": {
+        "owner": "manic-systems",
+        "repo": "nib",
+        "type": "github"
+      }
+    },
     "nix-flatpak": {
       "locked": {
         "lastModified": 1739444422,
@@ -1284,6 +1327,7 @@
         "lanzaboote": "lanzaboote",
         "llm-agents": "llm-agents",
         "nao": "nao",
+        "nib": "nib",
         "nix-flatpak": "nix-flatpak",
         "nixpkgs": "nixpkgs",
         "nixpkgs-extra": "nixpkgs-extra",
@@ -1294,6 +1338,23 @@
         "systems": "systems_2",
         "upgrade": "upgrade",
         "zen-browser": "zen-browser"
+      }
+    },
+    "rust-analyzer-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1798444634,
+        "narHash": "sha256-FT73vt93uXraKRlUGO+E5AEKI6PPJ3ssM7UzQheIcE8=",
+        "owner": "rust-lang",
+        "repo": "rust-analyzer",
+        "rev": "49d15658bf901401c31c7edb97e1187eef2fd169",
+        "type": "github"
+      },
+      "original": {
+        "owner": "rust-lang",
+        "ref": "nightly",
+        "repo": "rust-analyzer",
+        "type": "github"
       }
     },
     "rust-overlay": {

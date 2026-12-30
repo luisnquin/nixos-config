@@ -1,8 +1,16 @@
-{pkgs, ...}: let
+{
+  inputs,
+  pkgs,
+  system,
+  ...
+}: let
+  nib = inputs.nib.packages.${system};
   biomeFormat = {
     formatter.language_server.name = "biome";
   };
 in {
+  xdg.dataFile."zed/extensions/installed/nib".source = nib.zed-extension;
+
   programs.zed-editor = {
     enable = true;
     enableMcpIntegration = true;
@@ -61,7 +69,7 @@ in {
       gopls
       lua-language-server
       neocmakelsp
-      nil
+      nib.default
       nodejs
       package-version-server
       rust-analyzer
@@ -110,8 +118,8 @@ in {
 
       languages = {
         Nix = {
-          language_servers = ["nil" "!nixd"];
-          formatter.language_server.name = "nil";
+          language_servers = ["nib" "!nil" "!nixd"];
+          formatter.language_server.name = "nib";
         };
         JavaScript = biomeFormat;
         TypeScript = biomeFormat;
@@ -122,7 +130,6 @@ in {
       };
 
       lsp = {
-        nil.settings.formatting.command = ["alejandra"];
         biome.settings.require_config_file = true;
         rust-analyzer.initialization_options.check.command = "clippy";
       };
