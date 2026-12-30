@@ -42,7 +42,7 @@ in {
       Port 998
       User luisnquin
 
-    Host ori0n ori0n.local
+    Host turing turing.local
       Port 963
       User luisnquin
 

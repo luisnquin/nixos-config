@@ -59,7 +59,7 @@ Never build its aarch64 closure on nyx.
 ## Disk
 
 Read with cleanup-disk. `all` means nyx, rose and chimera. Skip rose-rex,
-thompson, ori0n and phones unless named.
+thompson, turing and phones unless named.
 
 - nyx: `/nix`, `/home` and `/tmp` share the disk at `/persist`. Measure
   with the cleanup-disk snippet.
