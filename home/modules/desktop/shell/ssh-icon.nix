@@ -14,10 +14,6 @@
       color = "#d8b4fe";
       shape = diagonal 1 6 + px 0 0 4 1 + px 0 1 1 3;
     };
-    idle = {
-      color = "#6c7086";
-      shape = arrows."in".shape;
-    };
   };
 
   label = import ./pixel-label.nix {inherit lib;} "SSH";
@@ -48,7 +44,6 @@
 in
   ''
     #ssh {
-        padding-left: 15px;
         background-image: url("${labelIcon}");
         background-repeat: no-repeat;
         background-position: 6px center;
@@ -58,7 +53,7 @@ in
     #custom-ssh-in,
     #custom-ssh-out {
         background-repeat: no-repeat;
-        background-position: left center;
+        background-position: 15px center;
     }
   ''
   + lib.concatStrings (lib.mapAttrsToList rule arrows)

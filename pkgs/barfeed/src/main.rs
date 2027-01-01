@@ -242,10 +242,10 @@ struct SshFeeds {
 // Whichever layout is not in use carries no text and hide-empty-text drops it.
 fn ssh_feeds(inbound: &[Session], outbound: &[Session]) -> SshFeeds {
     let hidden = || json!({"text": ""});
-    let incoming = |class: &str| {
+    let incoming = || {
         json!({
             "text": inbound.len().to_string(),
-            "class": class,
+            "class": "in",
             "tooltip": tooltip("inbound", inbound),
         })
     };
@@ -258,10 +258,10 @@ fn ssh_feeds(inbound: &[Session], outbound: &[Session]) -> SshFeeds {
     };
 
     let (solo, stacked_in, stacked_out) = match (inbound.is_empty(), outbound.is_empty()) {
-        (false, false) => (hidden(), incoming("in"), outgoing()),
+        (false, false) => (hidden(), incoming(), outgoing()),
         (true, false) => (outgoing(), hidden(), hidden()),
-        (false, true) => (incoming("in"), hidden(), hidden()),
-        (true, true) => (incoming("idle"), hidden(), hidden()),
+        (false, true) => (incoming(), hidden(), hidden()),
+        (true, true) => (hidden(), hidden(), hidden()),
     };
     SshFeeds {
         solo,
@@ -887,7 +887,7 @@ mod tests {
             [feeds.solo, feeds.inbound, feeds.outbound]
                 .map(|feed| feed["text"].as_str().unwrap().to_owned())
         };
-        assert_eq!(texts(&[], &[]), ["0", "", ""]);
+        assert_eq!(texts(&[], &[]), ["", "", ""]);
         assert_eq!(texts(&session(), &[]), ["1", "", ""]);
         assert_eq!(texts(&[], &session()), ["1", "", ""]);
         assert_eq!(texts(&session(), &session()), ["", "1", "1"]);

@@ -38,7 +38,7 @@
             "custom/battery"
           ];
 
-          # Exactly one of ssh-solo and ssh-sessions carries text at any time.
+          # At most one of ssh-solo and ssh-sessions carries text at any time.
           "group/ssh" = {
             orientation = "horizontal";
             modules = ["custom/ssh-solo" "group/ssh-sessions"];

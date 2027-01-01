@@ -152,14 +152,13 @@ window > box {
 /* SSH */
 
 #ssh {
-    padding-left: 6px;
-    padding-right: 6px;
+    padding: 0;
     min-height: 24px;
 }
 
 /* A lone direction is a plain module, so it centres like #custom-phone does */
 #ssh #custom-ssh-solo {
-    padding: 0 0 0 11px;
+    padding: 0 6px 0 26px;
     margin: 0;
     min-height: 24px;
 }
@@ -174,7 +173,7 @@ window > box {
 #ssh-sessions #custom-ssh-out {
     font-size: 7.5pt;
     min-height: 10px;
-    padding: 0 0 0 11px;
+    padding: 0 6px 0 26px;
     margin: 0;
 }
 
