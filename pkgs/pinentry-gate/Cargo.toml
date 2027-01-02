@@ -6,7 +6,7 @@ description = "a pinentry that asks on every surface at once"
 license = "MIT"
 
 [dependencies]
-ttycanvas = { path = "../ttycanvas", features = ["audio"] }
+ttycanvas = { path = "../ttycanvas" }
 base64 = "0.22"
 linux-raw-sys = { version = "0.12", default-features = false, features = ["ioctl"] }
 rustix = { version = "1", features = ["event", "fs", "process", "termios"] }

@@ -31,16 +31,16 @@ pub fn draw(f: &mut Frame, app: &AppState, logs: &LogBuffer, chrome: &Chrome) ->
     }
 
     // Default page: the whole area is the login stage; logs live behind F2. The
-    // ascii animation always fills the background full-screen.
-    render_animation(f, area, app.tick, theme);
+    // blackwall always fills the background full-screen.
+    render_animation(f, area, app.tick);
     render_login(f, area, app, chrome);
     app.log_scroll
 }
 
-/// The procedural ascii animation filling the whole stage as a background layer.
-/// The login panel is opaque and punches over its middle (the vanishing point).
-fn render_animation(f: &mut Frame, stage: Rect, tick: u64, theme: &Theme) {
-    let sprite = crate::ascii_animation::frame(tick, stage.width, stage.height, theme);
+/// The blackwall filling the whole stage as a background layer.
+/// The login panel is opaque and punches over its middle.
+fn render_animation(f: &mut Frame, stage: Rect, tick: u64) {
+    let sprite = crate::ascii_animation::frame(tick, stage.width, stage.height);
     f.render_widget(Paragraph::new(sprite), stage);
 }
 

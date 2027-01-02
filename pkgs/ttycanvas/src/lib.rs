@@ -1,75 +1,130 @@
-//! The VT console font has nothing in U+2800..28FF, so the braille backends
-//! fold each 2x4 dot block to its lit-dot count and shade it through `RAMP`.
+use std::time::{SystemTime, UNIX_EPOCH};
 
-pub mod audio;
-pub mod carousel;
-pub mod dots;
-pub mod effects;
-pub mod field;
-pub mod grid;
-pub mod noise;
+pub const TICK_MS: u64 = 125;
 
-use dots::Dots;
-use grid::Grid;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(transparent)]
+pub struct Cell(u32);
 
-pub const RAMP: &[u8] = b" .:-=+*#%@";
+impl Cell {
+    pub fn ch(self) -> char {
+        char::from_u32(self.0 & 0x1f_ffff).unwrap_or(' ')
+    }
 
-#[derive(Clone, Copy, PartialEq)]
-pub struct Cell {
-    pub ch: char,
-    pub v: f32,
-}
+    pub fn fg(self) -> u8 {
+        (self.0 >> 21 & 0xf) as u8
+    }
 
-impl Default for Cell {
-    fn default() -> Self {
-        Cell { ch: ' ', v: 0.0 }
+    pub fn bg(self) -> u8 {
+        (self.0 >> 25 & 0x7) as u8
     }
 }
 
-pub fn render(effect: effects::Effect, tick: f32, w: usize, h: usize) -> Vec<Cell> {
-    let mut out = vec![Cell::default(); w * h];
-    if w == 0 || h == 0 {
-        return out;
+#[repr(C, align(8))]
+struct State([u8; 64]);
+
+extern "C" {
+    fn blackwall_init(state: *mut State);
+    fn blackwall_draw(state: *mut State, frame: u64, cells: *mut Cell, w: i32, h: i32);
+}
+
+pub struct Blackwall {
+    state: State,
+    start: u64,
+    drawn: Option<(u64, usize, usize)>,
+    cells: Vec<Cell>,
+}
+
+impl Blackwall {
+    pub fn from_clock() -> Self {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.subsec_nanos());
+        Blackwall::new(u64::from(nanos % 65_536))
     }
-    match effect {
-        effects::Effect::Cells(f) => {
-            let mut g = Grid::new(w, h);
-            f(tick, &mut g);
-            for (i, c) in out.iter_mut().enumerate() {
-                *c = cell_of(g.buf[i]);
-            }
+
+    pub fn new(start: u64) -> Self {
+        let mut state = State([0; 64]);
+        // SAFETY: blackwall.zig checks at compile time that the scene fits State.
+        unsafe { blackwall_init(&mut state) };
+        Blackwall {
+            state,
+            start,
+            drawn: None,
+            cells: Vec::new(),
         }
-        effects::Effect::Dots(f) => {
-            let mut d = Dots::new(w, h);
-            f(tick, &mut d);
-            for y in 0..h {
-                for x in 0..w {
-                    out[y * w + x] = fold(d.mask(x, y));
+    }
+
+    /// The scene advances on every draw, so a repeated tick returns the cells it already drew.
+    pub fn render(&mut self, tick: u64, w: usize, h: usize) -> &[Cell] {
+        if self.drawn != Some((tick, w, h)) {
+            self.cells.resize(w * h, Cell(0));
+            let side = |n| i32::try_from(n).expect("a terminal side is a u16");
+            let (cols, rows) = (side(w), side(h));
+            // SAFETY: `cells` holds exactly w * h packed u32 cells and `state` was initialised by `new`.
+            unsafe {
+                blackwall_draw(
+                    &mut self.state,
+                    self.start + tick,
+                    self.cells.as_mut_ptr(),
+                    cols,
+                    rows,
+                )
+            };
+            self.drawn = Some((tick, w, h));
+        }
+        &self.cells
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn draws_at_any_size() {
+        for (w, h) in [
+            (0, 0),
+            (1, 1),
+            (39, 12),
+            (40, 13),
+            (80, 24),
+            (81, 25),
+            (240, 67),
+            (500, 20),
+            (41, 200),
+            (640, 200),
+        ] {
+            for start in [0, 65_535, 8 * 86_400 * 90] {
+                let mut wall = Blackwall::new(start);
+                for tick in 0..400 {
+                    assert_eq!(wall.render(tick, w, h).len(), w * h);
                 }
             }
         }
-        effects::Effect::Shaded(f) => f(tick, w, h, &mut out),
     }
-    out
-}
 
-fn fold(mask: u8) -> Cell {
-    let v = mask.count_ones() as f32 / 8.0;
-    Cell {
-        ch: RAMP[(v * (RAMP.len() - 1) as f32).round() as usize] as char,
-        v,
+    #[test]
+    fn cells_decode_to_the_scenes_glyphs_and_colours() {
+        let mut wall = Blackwall::new(0);
+        let mut seen = String::new();
+        for tick in 0..400 {
+            for cell in wall.render(tick, 120, 40) {
+                assert!(" ·.*▓▒░─\\│▌:█▄".contains(cell.ch()), "{:?}", cell.ch());
+                assert!([0, 1, 5].contains(&cell.bg()), "{}", cell.bg());
+                seen.push(cell.ch());
+            }
+        }
+        assert!(seen.contains('│') && seen.contains('▒'));
     }
-}
 
-fn cell_of(b: u8) -> Cell {
-    match RAMP.iter().position(|&r| r == b) {
-        Some(i) => Cell {
-            ch: b as char,
-            v: i as f32 / (RAMP.len() - 1) as f32,
-        },
-        None => Cell {
-            ch: b as char,
-            v: 0.22,
-        },
+    #[test]
+    fn a_repeated_tick_does_not_advance_the_scene() {
+        let (mut a, mut b) = (Blackwall::new(7), Blackwall::new(7));
+        for tick in 0..200 {
+            a.render(tick, 80, 24);
+            a.render(tick, 80, 24);
+            assert_eq!(a.render(tick, 80, 24), b.render(tick, 80, 24));
+        }
     }
 }

@@ -1,67 +1,46 @@
-use ttycanvas::carousel::Carousel;
-use ttycanvas::noise::bayer;
-use ttycanvas::{self as bg, Cell};
+use ttycanvas::Blackwall;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub struct Rgb(pub u8, pub u8, pub u8);
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Color {
+    Rgb(u8, u8, u8),
+    Ansi(u8),
+}
 
-pub const ACCENT: Rgb = Rgb(255, 176, 0);
-pub const FG: Rgb = Rgb(230, 224, 214);
-pub const DIM: Rgb = Rgb(120, 110, 92);
-pub const ERROR: Rgb = Rgb(255, 90, 60);
-pub const BG: Rgb = Rgb(10, 10, 12);
+pub const ACCENT: Color = Color::Rgb(255, 176, 0);
+pub const FG: Color = Color::Rgb(230, 224, 214);
+pub const DIM: Color = Color::Rgb(120, 110, 92);
+pub const ERROR: Color = Color::Rgb(255, 90, 60);
+pub const BG: Color = Color::Rgb(10, 10, 12);
 
 #[derive(Clone, Copy, PartialEq)]
 pub struct Ink {
     pub ch: char,
-    pub fg: Rgb,
+    pub fg: Color,
+    pub bg: u8,
     pub bold: bool,
 }
 
 impl Default for Ink {
     fn default() -> Self {
-        Ink { ch: ' ', fg: BG, bold: false }
+        Ink::new(' ', BG)
     }
 }
 
 impl Ink {
-    pub fn new(ch: char, fg: Rgb) -> Self {
-        Ink { ch, fg, bold: false }
+    pub fn new(ch: char, fg: Color) -> Self {
+        Ink { ch, fg, bg: 0, bold: false }
     }
 
-    pub fn bold(ch: char, fg: Rgb) -> Self {
-        Ink { ch, fg, bold: true }
+    pub fn bold(ch: char, fg: Color) -> Self {
+        Ink { bold: true, ..Ink::new(ch, fg) }
     }
 }
 
-fn mix(a: u8, b: u8, t: f32) -> u8 {
-    (a as f32 + (b as f32 - a as f32) * t).round() as u8
-}
-
-pub fn lerp(a: Rgb, b: Rgb, t: f32) -> Rgb {
-    let t = t.clamp(0.0, 1.0);
-    Rgb(mix(a.0, b.0, t), mix(a.1, b.1, t), mix(a.2, b.2, t))
-}
-
-pub fn background(carousel: &Carousel, tick: u64, w: usize, h: usize) -> Vec<Ink> {
-    if w == 0 || h == 0 {
-        return Vec::new();
-    }
-    let slot = carousel.at(tick);
-    let mut cells = bg::render(slot.current.effect, tick as f32 * slot.current.speed, w, h);
-    if let Some((prev, progress)) = slot.incoming_from {
-        let old = bg::render(prev.effect, tick as f32 * prev.speed, w, h);
-        for (i, cell) in cells.iter_mut().enumerate() {
-            if bayer(i % w, i / w) >= progress {
-                *cell = old[i];
-            }
-        }
-    }
-    cells.iter().map(shade).collect()
-}
-
-fn shade(cell: &Cell) -> Ink {
-    Ink::new(cell.ch, lerp(DIM, ACCENT, cell.v))
+pub fn background(wall: &mut Blackwall, tick: u64, w: usize, h: usize) -> Vec<Ink> {
+    wall.render(tick, w, h)
+        .iter()
+        .map(|cell| Ink { bg: cell.bg(), ..Ink::new(cell.ch(), Color::Ansi(cell.fg())) })
+        .collect()
 }
 
 pub struct Screen {
@@ -118,28 +97,24 @@ fn runs(row: &[Ink], shown: Option<&[Ink]>) -> Vec<(usize, usize)> {
 }
 
 fn emit(out: &mut Vec<u8>, run: &[Ink]) {
-    let mut style: Option<(Rgb, bool)> = None;
-    let mut text = String::new();
-    for ink in run {
-        let want = (ink.fg, ink.bold);
-        if style != Some(want) {
-            out.extend_from_slice(text.as_bytes());
-            text.clear();
-            let Rgb(r, g, b) = ink.fg;
-            let weight = if ink.bold { "1" } else { "22" };
-            out.extend_from_slice(format!("\x1b[{weight};38;2;{r};{g};{b}m").as_bytes());
-            style = Some(want);
-        }
-        text.push(ink.ch);
+    for span in run.chunk_by(|a, b| (a.fg, a.bg, a.bold) == (b.fg, b.bg, b.bold)) {
+        let Ink { fg, bg, bold, .. } = span[0];
+        let weight = if bold { "1" } else { "22" };
+        let fg = match fg {
+            Color::Rgb(r, g, b) => format!("38;2;{r};{g};{b}"),
+            Color::Ansi(n) => format!("38;5;{n}"),
+        };
+        let bg = if bg == 0 { 49 } else { 40 + bg };
+        out.extend_from_slice(format!("\x1b[{weight};{fg};{bg}m").as_bytes());
+        out.extend(span.iter().map(|ink| ink.ch).collect::<String>().into_bytes());
     }
-    out.extend_from_slice(text.as_bytes());
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn row(chars: &str, fg: Rgb) -> Vec<Ink> {
+    fn row(chars: &str, fg: Color) -> Vec<Ink> {
         chars.chars().map(|c| Ink::new(c, fg)).collect()
     }
 
@@ -194,20 +169,25 @@ mod tests {
     }
 
     #[test]
+    fn a_background_ends_where_its_cells_do() {
+        let mut screen = Screen::new(3, 1);
+        let mut next = row("abc", ACCENT);
+        next[1].bg = 1;
+        let out = String::from_utf8(screen.flush(&next)).unwrap();
+        assert!(out.contains(";41mb") && out.contains(";49mc"), "{out:?}");
+    }
+
+    #[test]
     fn the_background_fills_every_cell_and_moves() {
-        let carousel = Carousel::new(11);
-        let a = background(&carousel, 10, 40, 12);
-        let b = background(&carousel, 11, 40, 12);
-        assert_eq!(a.len(), 40 * 12);
-        assert_ne!(
-            a.iter().map(|i| i.ch).collect::<String>(),
-            b.iter().map(|i| i.ch).collect::<String>(),
-            "the background did not move between ticks"
-        );
+        let mut wall = Blackwall::new(11);
+        let a = background(&mut wall, 10, 40, 13);
+        let b = background(&mut wall, 11, 40, 13);
+        assert_eq!(a.len(), 40 * 13);
+        assert!(a != b, "the background did not move between ticks");
     }
 
     #[test]
     fn a_zero_area_background_is_empty() {
-        assert!(background(&Carousel::new(0), 0, 0, 0).is_empty());
+        assert!(background(&mut Blackwall::new(0), 0, 0, 0).is_empty());
     }
 }
