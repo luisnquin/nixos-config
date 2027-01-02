@@ -50,8 +50,8 @@ in {
           src = pkgs.fetchFromGitHub {
             owner = "mattpocock";
             repo = "skills";
-            rev = "5863806dd4e15c63174bee4e7515a4256792ecfa";
-            hash = "sha256-nxTjN6ePfumLCJ77zw4kdMwPeOHU2TztFZPOiMr3zGw=";
+            rev = "a4351dd7ce7ab86cc94a183efb05abaccbae2470";
+            hash = "sha256-xlT2LL4Gv9zXXTTXCltqDv2tGnOB9XAIzkIaI+gjlbc=";
             rootDir = "skills/engineering";
           };
         } {
@@ -65,7 +65,7 @@ in {
           src = pkgs.fetchFromGitHub {
             owner = "mattpocock";
             repo = "skills";
-            rev = "5863806dd4e15c63174bee4e7515a4256792ecfa";
+            rev = "a4351dd7ce7ab86cc94a183efb05abaccbae2470";
             hash = "sha256-8xDSNA3dk6AyfiKg8XAwmb9uQMqaCI4m8ERi4TBVQ28=";
             rootDir = "skills/productivity";
           };
