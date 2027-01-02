@@ -12,9 +12,14 @@ export fn blackwall_init(state: *State) void {
     wall.* = .{};
 }
 
-export fn blackwall_draw(state: *State, frame: u64, cells: [*]scenes.Cell, w: i32, h: i32) void {
+const Surge = enum(u8) { calm, dark, static };
+
+export fn blackwall_draw(state: *State, frame: u64, cells: [*]scenes.Cell, w: i32, h: i32) Surge {
     const wall: *scenes.Blackwall = @ptrCast(state);
     const screen: scenes.Buffer = .init(cells[0..@intCast(w * h)], w, h);
+    const before = wall.glitch.surge;
     screen.clear();
     wall.scene().draw(screen, .{ .frame = frame, .busy = 30 });
+    if (before > 0) return .static;
+    return if (wall.glitch.surge > 0) .dark else .calm;
 }

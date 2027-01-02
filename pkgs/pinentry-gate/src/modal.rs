@@ -12,9 +12,11 @@ use rustix::event::{PollFd, PollFlags, Timespec};
 use rustix::termios::{self, OptionalActions, Termios};
 
 use crate::assuan::Payload;
+use crate::config::{Config, SoundConfig};
 use crate::paint::{self, Ink, Screen};
 use crate::signals::{self, interrupted};
 use crate::vt;
+use ttycanvas::audio::{Cue, Sound};
 use ttycanvas::{Blackwall, TICK_MS};
 
 pub enum Outcome {
@@ -343,18 +345,35 @@ pub fn deliver(fifo: &Path, answer: Option<String>) -> bool {
     crate::fifo::deliver(fifo, &line)
 }
 
+fn open_sound(cfg: &SoundConfig) -> Option<Sound> {
+    if !cfg.enable {
+        return None;
+    }
+    Sound::open(cfg.device.clone(), cfg.volume)
+}
+
 /// A tick is wall time, not a draw count: keystrokes redraw without advancing it.
-pub fn run(console: &Console, payload: &Payload) -> Outcome {
+pub fn run(console: &Console, payload: &Payload, sound: Option<&Sound>) -> Outcome {
     let (cols, rows) = size(console.fd());
     let frame = layout(payload, cols);
     let mut wall = Blackwall::from_clock();
     let mut screen = Screen::new(usize::from(cols), usize::from(rows));
     let started = Instant::now();
+    let mut typed_before = 0;
     console.write(b"\x1b[?1049h");
     read_answer(console.fd(), &frame.mode, |typed| {
         let tick = (started.elapsed().as_millis() / u128::from(TICK_MS)) as u64;
         let bg = paint::background(&mut wall, tick, screen.w, screen.h);
         console.write(&screen.flush(&frame.paint(typed, cols, rows, &bg)));
+        if let Some(sound) = sound {
+            sound.mood(wall.mood(tick));
+            if typed > typed_before {
+                sound.cue(Cue::Key);
+            } else if typed < typed_before {
+                sound.cue(Cue::Erase);
+            }
+        }
+        typed_before = typed;
     })
 }
 
@@ -402,15 +421,27 @@ pub fn main(args: &[String]) -> i32 {
     let Some(console) = Console::take(&device, args.vt) else {
         return 3;
     };
-    let outcome = run(&console, &payload);
+    let sound = open_sound(&Config::load().sound);
+    let outcome = run(&console, &payload, sound.as_ref());
+    if let Some(sound) = &sound {
+        match &outcome {
+            Outcome::Decided(Some(_)) => sound.cue(Cue::Grant),
+            Outcome::Decided(None) => sound.cue(Cue::Cancel),
+            Outcome::Interrupted => {}
+        }
+    }
     drop(console);
-    match outcome {
+    let code = match outcome {
         Outcome::Interrupted => 4,
         Outcome::Decided(answer) => {
             deliver(&args.fifo, answer);
             0
         }
+    };
+    if let Some(sound) = sound {
+        sound.finish();
     }
+    code
 }
 
 #[cfg(test)]

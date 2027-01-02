@@ -1,15 +1,23 @@
-use std::sync::{LazyLock, Mutex};
+use std::sync::{LazyLock, Mutex, MutexGuard};
 
 use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span, Text};
 
-use ttycanvas::{Blackwall, Cell};
+use ttycanvas::{Blackwall, Cell, Mood};
 
 static BLACKWALL: LazyLock<Mutex<Blackwall>> =
     LazyLock::new(|| Mutex::new(Blackwall::from_clock()));
 
 pub fn frame(tick: u64, w: u16, h: u16) -> Text<'static> {
-    frame_with(&mut BLACKWALL.lock().expect("a panic aborts, so the lock is never poisoned"), tick, w, h)
+    frame_with(&mut wall(), tick, w, h)
+}
+
+pub fn mood(tick: u64) -> Mood {
+    wall().mood(tick)
+}
+
+fn wall() -> MutexGuard<'static, Blackwall> {
+    BLACKWALL.lock().expect("a panic aborts, so the lock is never poisoned")
 }
 
 fn frame_with(wall: &mut Blackwall, tick: u64, w: u16, h: u16) -> Text<'static> {

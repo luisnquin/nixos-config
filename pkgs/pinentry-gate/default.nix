@@ -2,12 +2,17 @@
   lib,
   rustPlatform,
   systemd,
+  pkg-config,
+  alsa-lib,
   fetchFromGitHub,
   zig,
 }:
 rustPlatform.buildRustPackage {
   pname = "pinentry-gate";
   version = "0.1.0";
+
+  nativeBuildInputs = [pkg-config];
+  buildInputs = [alsa-lib];
 
   env = {
     ZIG = lib.getExe zig;

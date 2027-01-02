@@ -1,12 +1,17 @@
 {
   lib,
   rustPlatform,
+  pkg-config,
+  alsa-lib,
   fetchFromGitHub,
   zig,
 }:
 rustPlatform.buildRustPackage {
   pname = "ttygate";
   version = "0.1.0";
+
+  nativeBuildInputs = [pkg-config];
+  buildInputs = [alsa-lib];
 
   env = {
     ZIG = lib.getExe zig;

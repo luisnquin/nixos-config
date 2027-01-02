@@ -1,3 +1,5 @@
+pub mod audio;
+
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const TICK_MS: u64 = 125;
@@ -20,18 +22,35 @@ impl Cell {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Surge {
+    #[default]
+    Calm,
+    Dark,
+    Static,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Mood {
+    pub frame: u64,
+    pub surge: Surge,
+    pub eyes: Option<f32>,
+}
+
 #[repr(C, align(8))]
 struct State([u8; 64]);
 
 extern "C" {
     fn blackwall_init(state: *mut State);
-    fn blackwall_draw(state: *mut State, frame: u64, cells: *mut Cell, w: i32, h: i32);
+    fn blackwall_draw(state: *mut State, frame: u64, cells: *mut Cell, w: i32, h: i32) -> Surge;
 }
 
 pub struct Blackwall {
     state: State,
     start: u64,
     drawn: Option<(u64, usize, usize)>,
+    surge: Surge,
     cells: Vec<Cell>,
 }
 
@@ -51,6 +70,7 @@ impl Blackwall {
             state,
             start,
             drawn: None,
+            surge: Surge::Calm,
             cells: Vec::new(),
         }
     }
@@ -62,7 +82,7 @@ impl Blackwall {
             let side = |n| i32::try_from(n).expect("a terminal side is a u16");
             let (cols, rows) = (side(w), side(h));
             // SAFETY: `cells` holds exactly w * h packed u32 cells and `state` was initialised by `new`.
-            unsafe {
+            self.surge = unsafe {
                 blackwall_draw(
                     &mut self.state,
                     self.start + tick,
@@ -74,6 +94,25 @@ impl Blackwall {
             self.drawn = Some((tick, w, h));
         }
         &self.cells
+    }
+
+    pub fn mood(&self, tick: u64) -> Mood {
+        let frame = self.start + tick;
+        match self.drawn {
+            Some((drawn, w, _)) if drawn == tick => Mood {
+                frame,
+                surge: self.surge,
+                eyes: self
+                    .cells
+                    .iter()
+                    .position(|cell| cell.ch() == '▄')
+                    .map(|at| (at % w) as f32 / w as f32),
+            },
+            _ => Mood {
+                frame,
+                ..Mood::default()
+            },
+        }
     }
 }
 
@@ -126,5 +165,26 @@ mod tests {
             a.render(tick, 80, 24);
             assert_eq!(a.render(tick, 80, 24), b.render(tick, 80, 24));
         }
+    }
+
+    #[test]
+    fn the_mood_matches_the_picture() {
+        let mut wall = Blackwall::new(0);
+        let (mut dark, mut flooded, mut eyes) = (0, 0, 0);
+        let mut last = Surge::Calm;
+        for tick in 0..8 * 45 * 8 {
+            let blank = wall.render(tick, 120, 40).iter().all(|c| c.ch() == ' ');
+            let mood = wall.mood(tick);
+            assert_eq!(mood.surge == Surge::Dark, blank, "tick {tick}");
+            if last == Surge::Dark {
+                assert_eq!(mood.surge, Surge::Static);
+            }
+            dark += usize::from(mood.surge == Surge::Dark);
+            flooded += usize::from(mood.surge == Surge::Static);
+            eyes += usize::from(mood.eyes.is_some());
+            last = mood.surge;
+        }
+        assert!(dark > 0 && flooded >= 3 * dark - 6 && eyes > 0);
+        assert_eq!(wall.mood(1).surge, Surge::Calm);
     }
 }

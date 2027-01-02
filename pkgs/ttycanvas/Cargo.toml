@@ -4,3 +4,6 @@ version = "0.1.0"
 edition = "2021"
 description = "the tty-scenes blackwall as a background for console surfaces"
 license = "MIT"
+
+[dependencies]
+alsa = "0.12"

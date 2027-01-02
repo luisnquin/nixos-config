@@ -3,6 +3,7 @@ mod ascii_animation;
 mod config;
 mod greetd;
 mod logs;
+mod sound;
 mod theme;
 mod ui;
 
@@ -16,6 +17,7 @@ use ratatui::layout::{Alignment, Constraint, Layout};
 use ratatui::style::{Modifier, Style};
 use ratatui::widgets::{Block, Paragraph};
 use ratatui::Frame;
+use ttycanvas::audio::Sound;
 use ttycanvas::TICK_MS;
 
 use crate::app::{Action, AppState, Effect};
@@ -38,9 +40,13 @@ async fn main() -> Result<()> {
     // Standalone showcase: full-screen animation, no config auth, no greetd.
     if cli.ascii_demo {
         let theme = Theme::resolve(cfg.accent, &cfg.overrides);
+        let sound = sound::open(&cfg.sound);
         let mut terminal = ratatui::init();
-        let result = ascii_demo_loop(&mut terminal, &theme).await;
+        let result = ascii_demo_loop(&mut terminal, &theme, sound.as_ref()).await;
         ratatui::restore();
+        if let Some(sound) = sound {
+            sound.finish();
+        }
         return result;
     }
 
@@ -78,9 +84,21 @@ async fn run(cli: &Cli, cfg: Config) -> Result<()> {
         show_help: cfg.show_help,
     };
 
+    let sound = sound::open(&cfg.sound);
     let mut terminal = ratatui::init();
-    let outcome = event_loop(&mut terminal, app, channels, log_rx, &chrome).await;
+    let outcome = event_loop(
+        &mut terminal,
+        app,
+        channels,
+        log_rx,
+        &chrome,
+        sound.as_ref(),
+    )
+    .await;
     ratatui::restore();
+    if let Some(sound) = sound {
+        sound.finish();
+    }
 
     match outcome? {
         Outcome::Launch => {
@@ -100,6 +118,7 @@ async fn event_loop<B: ratatui::backend::Backend>(
     greetd: Channels,
     mut log_rx: tokio::sync::mpsc::Receiver<String>,
     chrome: &Chrome<'_>,
+    sound: Option<&Sound>,
 ) -> Result<Outcome> {
     let mut greetd = greetd;
     let mut logs = LogBuffer::new(500);
@@ -112,6 +131,7 @@ async fn event_loop<B: ratatui::backend::Backend>(
     let mut logs_dirty = false;
     let mut force_clear = false;
     let mut dirty = true;
+    let mut foreground = sound::Foreground::new();
 
     loop {
         if std::mem::take(&mut dirty) {
@@ -121,11 +141,17 @@ async fn event_loop<B: ratatui::backend::Backend>(
             let mut scroll = app.log_scroll;
             terminal.draw(|f| scroll = ui::draw(f, &app, &logs, chrome))?;
             app.log_scroll = scroll;
+            if let Some(sound) = sound {
+                sound.mood(ascii_animation::mood(app.tick));
+            }
         }
 
         tokio::select! {
             _ = ticker.tick() => {
                 app.update(Action::Tick);
+                if let Some(sound) = sound {
+                    foreground.sync(sound);
+                }
                 if logs_dirty {
                     force_clear = true;
                     logs_dirty = false;
@@ -148,7 +174,7 @@ async fn event_loop<B: ratatui::backend::Backend>(
                             continue;
                         }
                         if let Some(action) = map_key(key.code, app.logs_open) {
-                            let effects = app.update(action);
+                            let effects = step(&mut app, action, sound);
                             dirty = true;
                             if let Some(outcome) = apply(effects, &greetd).await {
                                 return Ok(outcome);
@@ -161,7 +187,7 @@ async fn event_loop<B: ratatui::backend::Backend>(
             }
             maybe_resp = greetd.resp_rx.recv() => {
                 if let Some(resp) = maybe_resp {
-                    let effects = app.update(Action::Greetd(resp));
+                    let effects = step(&mut app, Action::Greetd(resp), sound);
                     dirty = true;
                     if let Some(outcome) = apply(effects, &greetd).await {
                         return Ok(outcome);
@@ -177,6 +203,17 @@ async fn event_loop<B: ratatui::backend::Backend>(
             }
         }
     }
+}
+
+fn step(app: &mut AppState, action: Action, sound: Option<&Sound>) -> Vec<Effect> {
+    let before = sound::snapshot(app);
+    let effects = app.update(action);
+    if let Some(sound) = sound {
+        for cue in sound::cues(&before, app) {
+            sound.cue(cue);
+        }
+    }
+    effects
 }
 
 fn map_key(code: KeyCode, logs_open: bool) -> Option<Action> {
@@ -212,6 +249,7 @@ fn map_key(code: KeyCode, logs_open: bool) -> Option<Action> {
 async fn ascii_demo_loop<B: ratatui::backend::Backend>(
     terminal: &mut ratatui::Terminal<B>,
     theme: &Theme,
+    sound: Option<&Sound>,
 ) -> Result<()> {
     let mut events = EventStream::new();
     let mut ticker = tokio::time::interval(Duration::from_millis(TICK_MS));
@@ -220,6 +258,9 @@ async fn ascii_demo_loop<B: ratatui::backend::Backend>(
 
     loop {
         terminal.draw(|f| ascii_demo_draw(f, tick, theme))?;
+        if let Some(sound) = sound {
+            sound.mood(ascii_animation::mood(tick));
+        }
 
         tokio::select! {
             _ = ticker.tick() => {
