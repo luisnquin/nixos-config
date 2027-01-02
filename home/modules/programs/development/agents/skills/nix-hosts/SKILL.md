@@ -1,6 +1,6 @@
 ---
 name: nix-hosts
-description: The user's Nix repos and hosts (nyx, chimera, rose), how each deploys and what breaks. Read with nix-layout, nix-rebuild, nix-upgrade or cleanup-disk.
+description: The user's Nix repos and hosts (nyx, chimera, rose), how each deploys and what breaks. Read with ship, nix-layout, nix-rebuild, nix-upgrade or cleanup-disk.
 ---
 
 # Nix hosts
@@ -55,6 +55,18 @@ Never build its aarch64 closure on nyx.
   ```
 - Switch with `darwin-rebuild switch --flake .#rose`, detached. A changed
   tailscaled plist drops rose off the network: the user switches at the console.
+
+## Pins
+
+Read with ship. "Bump" or "bump my dotfiles" means `~/.dotfiles`, commit included.
+
+- Find every consumer of a repo:
+  `rg -n '<owner>/<repo>' ~/.dotfiles/flake.nix ~/Projects/github.com/*/*/flake.nix`.
+- `0xc000022070/skills` is not a flake input. Its `rev` and `sha256` are in
+  `home/modules/programs/development/agents/skills.nix`; a new skill also goes in
+  that `plugins` list. Hash:
+  `nix run nixpkgs#nix-prefetch-github -- 0xc000022070 skills --rev <rev>`.
+  A skills change needs only the home-manager switch.
 
 ## Disk
 

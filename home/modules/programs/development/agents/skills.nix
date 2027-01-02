@@ -106,8 +106,8 @@ in {
           src = pkgs.fetchFromGitHub {
             owner = "0xc000022070";
             repo = "skills";
-            rev = "0603cf307c04ddd2ae13d4b5f50dfd662ab5b764";
-            sha256 = "sha256-Sh2XyPGyt5XtXxUNgsiyxN/39ETf4P2TEVxVHCTDTe4=";
+            rev = "56dbac5fedc642fd30b68e1e6790cc3c13cbc3cd";
+            sha256 = "sha256-vcUGgMfq0CdYmhb9u0wS/EXnyA7Ac+rSEA6tYvoumQY=";
           };
         } {
           plugins = [
@@ -115,6 +115,7 @@ in {
             "jetson-nixos"
             "mobile-nixos-port"
             "commit"
+            "ship"
             "socratic-debate"
             "counter-attack"
             "app-taste"
