@@ -13,7 +13,7 @@
 in {
   imports = [
     ./ghostty.nix
-    ./herdr.nix
+    ./herdr
     ./rex.nix
     ./ssh-gateway.nix
   ];

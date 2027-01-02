@@ -1,0 +1,10 @@
+[[rules]]
+id = "blindfold_secret_prompt"
+state = "blocked"
+priority = 960
+region = "whole_recent"
+visible_blocker = true
+line_regex = [
+  '(?i)the agent asks for [a-z_][a-z0-9_]*[\s│┃]*$',
+  '(?i)\bfrom clipboard[\s│┃]*$',
+]
