@@ -136,11 +136,20 @@ in {
         })
 
       (mkSkill {
-          src = pkgs.fetchFromGitHub {
-            owner = "leonxlnx";
-            repo = "taste-skill";
-            rev = "f6b76575f949707b4e3c37cd86cb44b0b98643e8";
-            hash = "sha256-7w2pcrS5g3ACXiAoJL3oe+hiVy+aDmUnx3PxeRZ9rVg=";
+          src = pkgs.applyPatches {
+            src = pkgs.fetchFromGitHub {
+              owner = "leonxlnx";
+              repo = "taste-skill";
+              rev = "f6b76575f949707b4e3c37cd86cb44b0b98643e8";
+              hash = "sha256-7w2pcrS5g3ACXiAoJL3oe+hiVy+aDmUnx3PxeRZ9rVg=";
+            };
+            # Claude runs the Stop hook in zsh, which joins the two fallback paths into
+            # one word.
+            postPatch = ''
+              substituteInPlace skills/taste-skill/SKILL.md --replace-fail \
+                ' ''${HOME:+"$HOME/.claude/skills/design-taste-frontend/scripts/gate.mjs" "$HOME/.agents/skills/design-taste-frontend/scripts/gate.mjs"}' \
+                ' "$HOME/.agents/skills/design-taste-frontend/scripts/gate.mjs"'
+            '';
           };
         } {
           plugins = ["taste-skill"];
