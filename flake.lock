@@ -126,11 +126,11 @@
     },
     "black-terminal": {
       "locked": {
-        "lastModified": 1798642996,
-        "narHash": "sha256-J9eCqsCa6wNlx8m8gVRWZ3i8ggPDoht7pZOMmteUC/I=",
+        "lastModified": 1798906656,
+        "narHash": "sha256-sxSwnwhiQLNUuwF+UgcVC/BjKanj6VudqtLZrxiUksU=",
         "owner": "luisnquin",
         "repo": "black-terminal",
-        "rev": "ec1caa5e0654d007d6e1bf61a94e2c6d08782296",
+        "rev": "28bd389d3743e84fb7d986edd301bd7af7de346d",
         "type": "github"
       },
       "original": {
