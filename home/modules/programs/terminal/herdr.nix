@@ -121,7 +121,7 @@
         exit 0
       fi
       new=$(herdr pane split "$HERDR_ACTIVE_PANE_ID" --direction right --cwd "$(jq -r .cwd <<<"$pane")" --focus | jq -r .result.pane.pane_id)
-      herdr pane run "$new" "claude --resume $id --fork-session"
+      herdr pane run "$new" "CLAUDE_CODE_RESUME_INTERRUPTED_TURN=0 claude --resume $id --fork-session"
     '';
   };
 
@@ -317,5 +317,7 @@ in {
     # herdr relays kitty graphics (placeholders, shm) but answers XTVERSION as
     # itself, and Claude Code only trusts kitty or ghostty there.
     [[ -n "''${HERDR_ENV:-}" ]] && export CLAUDE_CODE_FORCE_TERMINAL_IMAGES=1
+
+    [[ -n "''${HERDR_ENV:-}" ]] && export CLAUDE_CODE_RESUME_INTERRUPTED_TURN=1
   '';
 }
