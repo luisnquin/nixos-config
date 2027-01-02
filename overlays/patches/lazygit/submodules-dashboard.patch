@@ -1,9 +1,10 @@
 diff --git a/docs-master/Config.md b/docs-master/Config.md
+index 079b2fc..c77bd82 100644
 --- a/docs-master/Config.md
 +++ b/docs-master/Config.md
-@@ -279,6 +279,12 @@
-   # If true, show the number of lines changed per file in the Files view
-   showNumstatInFilesView: false
+@@ -280,6 +280,12 @@ gui:
+   # 'splitDiff' doesn't apply to the Files view.
+   separateStagedAndUnstagedFiles: true
  
 +  # If true (default), show each submodule's own branch, divergence from its
 +  # upstream, and working tree state in the Submodules view.
@@ -15,9 +16,10 @@ diff --git a/docs-master/Config.md b/docs-master/Config.md
    showRandomTip: true
  
 diff --git a/pkg/commands/git.go b/pkg/commands/git.go
+index 3f60634..c93736c 100644
 --- a/pkg/commands/git.go
 +++ b/pkg/commands/git.go
-@@ -52,6 +52,7 @@
+@@ -53,6 +53,7 @@ type Loaders struct {
  	ReflogCommitLoader *git_commands.ReflogCommitLoader
  	RemoteLoader       *git_commands.RemoteLoader
  	StashLoader        *git_commands.StashLoader
@@ -25,7 +27,7 @@ diff --git a/pkg/commands/git.go b/pkg/commands/git.go
  	TagLoader          *git_commands.TagLoader
  	Worktrees          *git_commands.WorktreeLoader
  }
-@@ -157,6 +158,7 @@
+@@ -162,6 +163,7 @@ func NewGitCommandAux(
  	commitLoader := git_commands.NewCommitLoader(cmn, cmd, statusCommands.WorkingTreeState, gitCommon)
  	reflogCommitLoader := git_commands.NewReflogCommitLoader(cmn, cmd)
  	remoteLoader := git_commands.NewRemoteLoader(gitCommon)
@@ -33,7 +35,7 @@ diff --git a/pkg/commands/git.go b/pkg/commands/git.go
  	worktreeLoader := git_commands.NewWorktreeLoader(gitCommon)
  	stashLoader := git_commands.NewStashLoader(cmn, cmd)
  	tagLoader := git_commands.NewTagLoader(cmn, cmd)
-@@ -193,6 +195,7 @@
+@@ -199,6 +201,7 @@ func NewGitCommandAux(
  			RemoteLoader:       remoteLoader,
  			Worktrees:          worktreeLoader,
  			StashLoader:        stashLoader,
@@ -42,9 +44,10 @@ diff --git a/pkg/commands/git.go b/pkg/commands/git.go
  		},
  		RepoPaths: repoPaths,
 diff --git a/pkg/commands/git_commands/submodule.go b/pkg/commands/git_commands/submodule.go
+index a31824e..4d55389 100644
 --- a/pkg/commands/git_commands/submodule.go
 +++ b/pkg/commands/git_commands/submodule.go
-@@ -106,6 +106,8 @@
+@@ -107,6 +107,8 @@ func parseGitmodules(reader io.Reader, parentModule *models.SubmoduleConfig) ([]
  				config.Path = path
  			} else if url, ok := firstMatch(line, `^\s*url\s*=\s*(.*)\s*`); ok {
  				config.Url = url
@@ -55,9 +58,10 @@ diff --git a/pkg/commands/git_commands/submodule.go b/pkg/commands/git_commands/
  	}
 diff --git a/pkg/commands/git_commands/submodule_loader.go b/pkg/commands/git_commands/submodule_loader.go
 new file mode 100644
+index 0000000..106e63b
 --- /dev/null
 +++ b/pkg/commands/git_commands/submodule_loader.go
-@@ -0,0 +1,344 @@
+@@ -0,0 +1,345 @@
 +package git_commands
 +
 +import (
@@ -67,6 +71,7 @@ new file mode 100644
 +	"strings"
 +
 +	"github.com/jesseduffield/lazygit/pkg/commands/models"
++	"github.com/jesseduffield/lazygit/pkg/utils"
 +	"github.com/samber/lo"
 +	"golang.org/x/sync/errgroup"
 +)
@@ -99,12 +104,12 @@ new file mode 100644
 +
 +	errg := errgroup.Group{}
 +	errg.SetLimit(maxConcurrentSubmoduleStatusReads)
-+	errg.Go(func() error {
++	errg.Go(utils.SafeFuncWithError(func() error {
 +		recordedHeads = self.loadRecordedHeads(configs)
 +		return nil
-+	})
++	}))
 +	for i, config := range configs {
-+		errg.Go(func() error {
++		errg.Go(utils.SafeFuncWithError(func() error {
 +			status, err := self.loadStatus(config, background)
 +			if err != nil {
 +				// One unreadable submodule mustn't cost us the others' statuses.
@@ -113,7 +118,7 @@ new file mode 100644
 +			}
 +			statuses[i] = status
 +			return nil
-+		})
++		}))
 +	}
 +	_ = errg.Wait()
 +
@@ -152,17 +157,17 @@ new file mode 100644
 +		path := filepath.Join(self.repoPaths.WorktreePath(), config.FullPath())
 +
 +		if status.PointerDiffers() {
-+			errg.Go(func() error {
++			errg.Go(utils.SafeFuncWithError(func() error {
 +				status.BehindRecorded, status.AheadOfRecorded = self.distanceFromRecorded(path, status)
 +				return nil
-+			})
++			}))
 +		}
 +
 +		if status.Staged+status.Unstaged+status.Conflicted > 0 && status.Head != "" {
-+			errg.Go(func() error {
++			errg.Go(utils.SafeFuncWithError(func() error {
 +				status.LinesAdded, status.LinesDeleted = self.diffStat(path)
 +				return nil
-+			})
++			}))
 +		}
 +	}
 +
@@ -404,6 +409,7 @@ new file mode 100644
 +}
 diff --git a/pkg/commands/git_commands/submodule_loader_test.go b/pkg/commands/git_commands/submodule_loader_test.go
 new file mode 100644
+index 0000000..584c2eb
 --- /dev/null
 +++ b/pkg/commands/git_commands/submodule_loader_test.go
 @@ -0,0 +1,107 @@
@@ -515,9 +521,10 @@ new file mode 100644
 +	}
 +}
 diff --git a/pkg/commands/models/submodule_config.go b/pkg/commands/models/submodule_config.go
+index 48d838f..113e953 100644
 --- a/pkg/commands/models/submodule_config.go
 +++ b/pkg/commands/models/submodule_config.go
-@@ -6,6 +6,10 @@
+@@ -6,6 +6,10 @@ type SubmoduleConfig struct {
  	Name string
  	Path string
  	Url  string
@@ -530,6 +537,7 @@ diff --git a/pkg/commands/models/submodule_config.go b/pkg/commands/models/submo
  }
 diff --git a/pkg/commands/models/submodule_status.go b/pkg/commands/models/submodule_status.go
 new file mode 100644
+index 0000000..d0e69fc
 --- /dev/null
 +++ b/pkg/commands/models/submodule_status.go
 @@ -0,0 +1,78 @@
@@ -612,30 +620,32 @@ new file mode 100644
 +	return self.Cloned && self.RecordedHead != "" && self.Head != "" && self.RecordedHead != self.Head
 +}
 diff --git a/pkg/config/user_config.go b/pkg/config/user_config.go
+index 73b79fa..8929296 100644
 --- a/pkg/config/user_config.go
 +++ b/pkg/config/user_config.go
-@@ -164,6 +164,9 @@
- 	FileTreeSortCaseSensitive bool `yaml:"fileTreeSortCaseSensitive"`
- 	// If true, show the number of lines changed per file in the Files view
- 	ShowNumstatInFilesView bool `yaml:"showNumstatInFilesView"`
+@@ -167,6 +167,9 @@ type GuiConfig struct {
+ 	// If true, the Files view shows the files with unstaged changes and the files with staged changes in two separate sections. A file that has both appears in both sections.
+ 	// The main view then shows only the changes of the selected row's section, so 'splitDiff' doesn't apply to the Files view.
+ 	SeparateStagedAndUnstagedFiles bool `yaml:"separateStagedAndUnstagedFiles"`
 +	// If true (default), show each submodule's own branch, divergence from its upstream, and working tree state in the Submodules view.
 +	// This reads the status of every submodule on each refresh, so it can be turned off in projects with very many (or very large) submodules.
 +	ShowSubmoduleStatus bool `yaml:"showSubmoduleStatus"`
  	// If true, show a random tip in the command log when Lazygit starts
  	ShowRandomTip bool `yaml:"showRandomTip"`
  	// If true, show the command log
-@@ -927,6 +930,7 @@
- 			FileTreeSortOrder:                   "mixed",
+@@ -945,6 +948,7 @@ func GetDefaultConfigForPlatform(platform string) *UserConfig {
  			FileTreeSortCaseSensitive:           true,
  			ShowNumstatInFilesView:              false,
+ 			SeparateStagedAndUnstagedFiles:      true,
 +			ShowSubmoduleStatus:                 true,
  			ShowRandomTip:                       true,
  			ShowIcons:                           false,
  			NerdFontsVersion:                    "",
 diff --git a/pkg/gui/context/submodules_context.go b/pkg/gui/context/submodules_context.go
+index 5428da0..6ea6205 100644
 --- a/pkg/gui/context/submodules_context.go
 +++ b/pkg/gui/context/submodules_context.go
-@@ -22,7 +22,11 @@
+@@ -22,7 +22,11 @@ func NewSubmodulesContext(c *ContextCommon) *SubmodulesContext {
  	)
  
  	getDisplayStrings := func(_ int, _ int) [][]string {
@@ -649,9 +659,10 @@ diff --git a/pkg/gui/context/submodules_context.go b/pkg/gui/context/submodules_
  
  	return &SubmodulesContext{
 diff --git a/pkg/gui/controllers/helpers/refresh_helper.go b/pkg/gui/controllers/helpers/refresh_helper.go
+index 0a69bdb..193bd35 100644
 --- a/pkg/gui/controllers/helpers/refresh_helper.go
 +++ b/pkg/gui/controllers/helpers/refresh_helper.go
-@@ -1226,12 +1226,39 @@
+@@ -1667,12 +1667,39 @@ func (self *RefreshHelper) refreshFilesAndSubmodules(captured capturedFilesState
  		return err
  	}
  
@@ -695,9 +706,10 @@ diff --git a/pkg/gui/controllers/helpers/refresh_helper.go b/pkg/gui/controllers
  	return nil
  }
 diff --git a/pkg/gui/controllers/submodules_controller.go b/pkg/gui/controllers/submodules_controller.go
+index 5f9f8df..0f6d521 100644
 --- a/pkg/gui/controllers/submodules_controller.go
 +++ b/pkg/gui/controllers/submodules_controller.go
-@@ -12,6 +12,7 @@
+@@ -12,6 +12,7 @@ import (
  	"github.com/jesseduffield/lazygit/pkg/gui/context"
  	"github.com/jesseduffield/lazygit/pkg/gui/style"
  	"github.com/jesseduffield/lazygit/pkg/gui/types"
@@ -705,7 +717,7 @@ diff --git a/pkg/gui/controllers/submodules_controller.go b/pkg/gui/controllers/
  	"github.com/jesseduffield/lazygit/pkg/utils"
  )
  
-@@ -115,10 +116,12 @@
+@@ -115,10 +116,12 @@ func (self *SubmodulesController) GetOnRenderToMain() func() {
  				task = types.NewRenderStringTask("No submodules")
  			} else {
  				prefix := fmt.Sprintf(
@@ -722,7 +734,7 @@ diff --git a/pkg/gui/controllers/submodules_controller.go b/pkg/gui/controllers/
  				)
  
  				file := self.c.Helpers().WorkingTree.FileForSubmodule(submodule)
-@@ -141,6 +144,121 @@
+@@ -141,6 +144,121 @@ func (self *SubmodulesController) GetOnRenderToMain() func() {
  	}
  }
  
@@ -845,6 +857,7 @@ diff --git a/pkg/gui/controllers/submodules_controller.go b/pkg/gui/controllers/
  	return self.c.Helpers().Repos.EnterSubmodule(submodule)
  }
 diff --git a/pkg/gui/presentation/submodules.go b/pkg/gui/presentation/submodules.go
+index c7b51c6..5ee2b1b 100644
 --- a/pkg/gui/presentation/submodules.go
 +++ b/pkg/gui/presentation/submodules.go
 @@ -1,29 +1,200 @@
@@ -883,6 +896,9 @@ diff --git a/pkg/gui/presentation/submodules.go b/pkg/gui/presentation/submodule
 -		count := 0
 -		for p := s.ParentModule; p != nil; p = p.ParentModule {
 -			count++
+-		}
+-		indentation := strings.Repeat("  ", count)
+-		name = indentation + "- " + s.Name
 +func getSubmoduleDisplayStrings(
 +	s *models.SubmoduleConfig,
 +	prefix string,
@@ -895,8 +911,9 @@ diff --git a/pkg/gui/presentation/submodules.go b/pkg/gui/presentation/submodule
 +		// alone rather than a row of empty columns that would shift once they
 +		// land.
 +		return cols
-+	}
-+
+ 	}
+ 
+-	return []string{theme.DefaultTextColor.Sprint(name)}
 +	return append(cols,
 +		submoduleBranchString(status, tr),
 +		submoduleDivergenceString(status),
@@ -944,9 +961,7 @@ diff --git a/pkg/gui/presentation/submodules.go b/pkg/gui/presentation/submodule
 +		prefix := "├─ "
 +		if isLast[submodule] {
 +			prefix = "└─ "
- 		}
--		indentation := strings.Repeat("  ", count)
--		name = indentation + "- " + s.Name
++		}
 +
 +		for ancestor := parentOf(submodule); ancestor != nil; ancestor = parentOf(ancestor) {
 +			if isLast[ancestor] {
@@ -1056,13 +1071,13 @@ diff --git a/pkg/gui/presentation/submodules.go b/pkg/gui/presentation/submodule
 +		// The two commits differ but we couldn't measure the distance, e.g. the
 +		// pinned commit was never fetched into the submodule.
 +		result = "≠"
- 	}
- 
--	return []string{theme.DefaultTextColor.Sprint(name)}
++	}
++
 +	return style.FgMagenta.Sprint(result)
  }
 diff --git a/pkg/gui/presentation/submodules_test.go b/pkg/gui/presentation/submodules_test.go
 new file mode 100644
+index 0000000..4c43f81
 --- /dev/null
 +++ b/pkg/gui/presentation/submodules_test.go
 @@ -0,0 +1,74 @@
@@ -1141,9 +1156,10 @@ new file mode 100644
 +	}
 +}
 diff --git a/pkg/gui/types/common.go b/pkg/gui/types/common.go
+index ac4b9d3..1c7895e 100644
 --- a/pkg/gui/types/common.go
 +++ b/pkg/gui/types/common.go
-@@ -359,17 +359,22 @@
+@@ -413,17 +413,22 @@ func (self HandPickedRefs) Includes(ref models.Ref) bool {
  }
  
  type Model struct {
@@ -1178,9 +1194,10 @@ diff --git a/pkg/gui/types/common.go b/pkg/gui/types/common.go
  	// FilteredReflogCommits are the ones that appear in the reflog panel.
  	// When in filtering mode we only include the ones that match the given path
 diff --git a/pkg/i18n/english.go b/pkg/i18n/english.go
+index 53842a3..ad45c50 100644
 --- a/pkg/i18n/english.go
 +++ b/pkg/i18n/english.go
-@@ -803,6 +803,23 @@
+@@ -938,6 +938,23 @@ type TranslationSet struct {
  	SubCommitsTitle                       string
  	ExitSubview                           string
  	SubmodulesTitle                       string
@@ -1204,7 +1221,7 @@ diff --git a/pkg/i18n/english.go b/pkg/i18n/english.go
  	NavigationTitle                       string
  	SuggestionsCheatsheetTitle            string
  	// Unlike the cheatsheet title above, the real suggestions title has a little message saying press tab to focus
-@@ -1999,6 +2016,23 @@
+@@ -2303,6 +2320,23 @@ func EnglishTranslationSet() *TranslationSet {
  		SubCommitsTitle:                          "Sub-commits",
  		ExitSubview:                              "Exit subview",
  		SubmodulesTitle:                          "Submodules",
@@ -1229,9 +1246,10 @@ diff --git a/pkg/i18n/english.go b/pkg/i18n/english.go
  		SuggestionsCheatsheetTitle:               "Suggestions",
  		SuggestionsTitle:                         "Suggestions (press %s to focus)",
 diff --git a/pkg/integration/tests/submodule/add.go b/pkg/integration/tests/submodule/add.go
+index dbd4529..01349ce 100644
 --- a/pkg/integration/tests/submodule/add.go
 +++ b/pkg/integration/tests/submodule/add.go
-@@ -37,9 +37,9 @@
+@@ -37,9 +37,9 @@ var Add = NewIntegrationTest(NewIntegrationTestArgs{
  			)
  
  		t.Views().Main().TopLines(
@@ -1245,9 +1263,10 @@ diff --git a/pkg/integration/tests/submodule/add.go b/pkg/integration/tests/subm
  
  		t.Views().Files().Focus().
 diff --git a/pkg/integration/tests/submodule/enter_nested.go b/pkg/integration/tests/submodule/enter_nested.go
+index 1fc9642..2e5e39f 100644
 --- a/pkg/integration/tests/submodule/enter_nested.go
 +++ b/pkg/integration/tests/submodule/enter_nested.go
-@@ -16,22 +16,22 @@
+@@ -16,22 +16,22 @@ var EnterNested = NewIntegrationTest(NewIntegrationTestArgs{
  	Run: func(t *TestDriver, keys config.KeybindingConfig) {
  		t.Views().Submodules().Focus().
  			Lines(
@@ -1278,10 +1297,33 @@ diff --git a/pkg/integration/tests/submodule/enter_nested.go b/pkg/integration/t
  				)
  			}).
  			// enter the nested submodule
+diff --git a/pkg/integration/tests/submodule/file_at_path_of_nested_submodule.go b/pkg/integration/tests/submodule/file_at_path_of_nested_submodule.go
+index 16f7b5a..91a2502 100644
+--- a/pkg/integration/tests/submodule/file_at_path_of_nested_submodule.go
++++ b/pkg/integration/tests/submodule/file_at_path_of_nested_submodule.go
+@@ -23,14 +23,14 @@ var FileAtPathOfNestedSubmodule = NewIntegrationTest(NewIntegrationTestArgs{
+ 		t.Views().Submodules().
+ 			Focus().
+ 			Lines(
+-				Equals("outerSubName").IsSelected(),
+-				Equals("  - innerSubName"),
++				Contains("└─ outerSubName").IsSelected(),
++				Contains("   └─ innerSubName"),
+ 			).
+ 			SelectNextItem()
+ 
+ 		t.Views().Main().
+ 			Content(
+-				Contains("Path: modules/outerSubPath/modules/innerSubPath").
++				Contains("Path:        modules/outerSubPath/modules/innerSubPath").
+ 					DoesNotContain("+content"),
+ 			)
+ 
 diff --git a/pkg/integration/tests/submodule/remove_nested.go b/pkg/integration/tests/submodule/remove_nested.go
+index 73e9ca4..31b091e 100644
 --- a/pkg/integration/tests/submodule/remove_nested.go
 +++ b/pkg/integration/tests/submodule/remove_nested.go
-@@ -21,8 +21,8 @@
+@@ -21,8 +21,8 @@ var RemoveNested = NewIntegrationTest(NewIntegrationTestArgs{
  
  		t.Views().Submodules().Focus().
  			Lines(
@@ -1292,7 +1334,7 @@ diff --git a/pkg/integration/tests/submodule/remove_nested.go b/pkg/integration/
  			).
  			SelectNextItem().
  			Press(keys.Universal.Remove).
-@@ -33,7 +33,7 @@
+@@ -33,7 +33,7 @@ var RemoveNested = NewIntegrationTest(NewIntegrationTestArgs{
  					Confirm()
  			}).
  			Lines(
@@ -1303,6 +1345,7 @@ diff --git a/pkg/integration/tests/submodule/remove_nested.go b/pkg/integration/
  
 diff --git a/pkg/integration/tests/submodule/status.go b/pkg/integration/tests/submodule/status.go
 new file mode 100644
+index 0000000..45c44cb
 --- /dev/null
 +++ b/pkg/integration/tests/submodule/status.go
 @@ -0,0 +1,43 @@
@@ -1351,6 +1394,7 @@ new file mode 100644
 +})
 diff --git a/pkg/integration/tests/submodule/status_nested.go b/pkg/integration/tests/submodule/status_nested.go
 new file mode 100644
+index 0000000..01ba314
 --- /dev/null
 +++ b/pkg/integration/tests/submodule/status_nested.go
 @@ -0,0 +1,52 @@
@@ -1407,23 +1451,25 @@ new file mode 100644
 +	},
 +})
 diff --git a/pkg/integration/tests/test_list.go b/pkg/integration/tests/test_list.go
+index 222268c..dbc438c 100644
 --- a/pkg/integration/tests/test_list.go
 +++ b/pkg/integration/tests/test_list.go
-@@ -762,6 +762,8 @@
- 	submodule.Stage,
- 	submodule.StageAllWithDirtySubmodule,
+@@ -889,6 +889,8 @@ var tests = []*components.IntegrationTest{
+ 	submodule.StageAllWithUntrackedSubmodule,
  	submodule.StageDirtyOnly,
+ 	submodule.StageUntrackedSubmodules,
 +	submodule.Status,
 +	submodule.StatusNested,
  	sync.CheckOutBranchWhileFastForwarding,
  	sync.CheckOutPreviousBranchWhileFastForwarding,
  	sync.CheckOutPreviousBranchWhilePulling,
 diff --git a/schema-master/config.json b/schema-master/config.json
+index 8468293..621eed8 100644
 --- a/schema-master/config.json
 +++ b/schema-master/config.json
-@@ -1182,6 +1182,11 @@
-           "description": "If true, show the number of lines changed per file in the Files view",
-           "default": false
+@@ -1227,6 +1227,11 @@
+           "description": "If true, the Files view shows the files with unstaged changes and the files with staged changes in two separate sections. A file that has both appears in both sections.\nThe main view then shows only the changes of the selected row's section, so 'splitDiff' doesn't apply to the Files view.",
+           "default": true
          },
 +        "showSubmoduleStatus": {
 +          "type": "boolean",

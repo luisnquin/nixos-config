@@ -1,5 +1,5 @@
 diff --git a/pkg/commands/git_commands/commit.go b/pkg/commands/git_commands/commit.go
-index e46fecd..8aac9bc 100644
+index 8cd2d9b..2f33fdc 100644
 --- a/pkg/commands/git_commands/commit.go
 +++ b/pkg/commands/git_commands/commit.go
 @@ -7,6 +7,7 @@ import (
@@ -10,16 +10,16 @@ index e46fecd..8aac9bc 100644
  	"github.com/samber/lo"
  )
  
-@@ -241,7 +242,54 @@ func (self *CommitCommands) AmendHeadCmdObj() *oscommands.CmdObj {
- }
- 
- func (self *CommitCommands) ShowCmdObj(hash string, filterPaths []string, mode DiffMode) *oscommands.CmdObj {
+@@ -338,7 +339,54 @@ func (self *CommitCommands) AmendHeadCmdObj(skipHooks bool) *oscommands.CmdObj {
+ // ShowCmdObj shows a commit and its diff, or with reverse, its diff the other way
+ // round
+ func (self *CommitCommands) ShowCmdObj(hash string, reverse bool, filterPaths []string, mode DiffMode) *oscommands.CmdObj {
 -	cmdArgs := NewGitCmd("show").
-+	if mode == DiffModeRendered && self.diffRendererConfigManager.GetDiffRendererType() == config.DiffRendererType_ExtDiff {
++	if !reverse && mode == DiffModeRendered && self.diffRendererConfigManager.GetDiffRendererType() == config.DiffRendererType_ExtDiff {
 +		return self.showWithDirDiffCmdObj(hash, filterPaths, mode)
 +	}
 +
-+	return self.cmd.New(self.showCmdArgs(hash, filterPaths, mode)).DontLog()
++	return self.cmd.New(self.showCmdArgs(hash, reverse, filterPaths, mode)).DontLog()
 +}
 +
 +// showWithDirDiffCmdObj renders the commit's diff with one run of the external diff
@@ -50,23 +50,23 @@ index e46fecd..8aac9bc 100644
 +	diff := NewGitCmd("difftool").
 +		Config(`difftool.lazygit.cmd=eval "$GIT_EXTERNAL_DIFF"' "$LOCAL" "$REMOTE"'`).
 +		Arg("--dir-diff", "--no-prompt", "--tool=lazygit").
-+		Arg(fmt.Sprintf("--find-renames=%d%%", self.UserConfig().Git.RenameSimilarityThreshold))
++		Arg(fmt.Sprintf("--find-renames=%d%%", self.diffOptionsManager.RenameSimilarityThreshold()))
 +
 +	script := fmt.Sprintf(
 +		"if [ -z \"$GIT_EXTERNAL_DIFF\" ]; then exec %s; fi\n%s && %s %s %s -- %s",
-+		quote(self.showCmdArgs(hash, filterPaths, mode)),
++		quote(self.showCmdArgs(hash, false, filterPaths, mode)),
 +		git(header), git(diff), parent, self.cmd.Quote(hash), quote(filterPaths),
 +	)
 +
 +	return self.cmd.NewShell(script, "").DontLog()
 +}
 +
-+func (self *CommitCommands) showCmdArgs(hash string, filterPaths []string, mode DiffMode) []string {
++func (self *CommitCommands) showCmdArgs(hash string, reverse bool, filterPaths []string, mode DiffMode) []string {
 +	return NewGitCmd("show").
  		ParseableDiffPrefixes().
- 		AddCommonDiffArgs(self.diffRendererConfigManager, self.UserConfig(), mode).
+ 		AddCommonDiffArgs(self.diffRendererConfigManager, self.diffOptionsManager, mode).
  		Arg("--submodule").
-@@ -254,8 +302,6 @@ func (self *CommitCommands) ShowCmdObj(hash string, filterPaths []string, mode D
+@@ -352,8 +400,6 @@ func (self *CommitCommands) ShowCmdObj(hash string, reverse bool, filterPaths []
  		Arg(filterPaths...).
  		Dir(self.repoPaths.worktreePath).
  		ToArgv()
@@ -74,9 +74,9 @@ index e46fecd..8aac9bc 100644
 -	return self.cmd.New(cmdArgs).DontLog()
  }
  
- func (self *CommitCommands) ShowFileContentCmdObj(hash string, filePath string) *oscommands.CmdObj {
+ // ShowLinesCmdObj shows a commit like ShowCmdObj, but with only the changes
 diff --git a/pkg/commands/git_commands/commit_test.go b/pkg/commands/git_commands/commit_test.go
-index fe3b227..5767a4a 100644
+index 1305797..311cb4e 100644
 --- a/pkg/commands/git_commands/commit_test.go
 +++ b/pkg/commands/git_commands/commit_test.go
 @@ -1,6 +1,10 @@
@@ -89,14 +89,14 @@ index fe3b227..5767a4a 100644
 +	"strings"
  	"testing"
  
- 	"github.com/jesseduffield/lazygit/pkg/commands/oscommands"
-@@ -335,7 +339,15 @@ func TestCommitShowCmdObj(t *testing.T) {
+ 	"github.com/jesseduffield/lazygit/pkg/commands/models"
+@@ -491,7 +495,15 @@ func TestCommitShowCmdObj(t *testing.T) {
  			userConfig.Git.DiffContextSize = s.contextSize
  			userConfig.Git.RenameSimilarityThreshold = s.similarityThreshold
  
 -			runner := oscommands.NewFakeRunner(t).ExpectGitArgs(s.expected, "", nil)
 +			runner := oscommands.NewFakeRunner(t)
-+			if s.diffRendererConfig != nil && s.diffRendererConfig.Type == "extDiff" {
++			if !s.reverse && s.diffRendererConfig != nil && s.diffRendererConfig.Type == "extDiff" {
 +				fallback := "exec \"git\" \"" + strings.Join(s.expected, "\" \"") + "\"; fi"
 +				runner.ExpectFunc(fallback, func(cmdObj *oscommands.CmdObj) bool {
 +					return strings.Contains(cmdObj.ToString(), fallback)
@@ -107,7 +107,7 @@ index fe3b227..5767a4a 100644
  			repoPaths := RepoPaths{
  				worktreePath: "/path/to/worktree",
  			}
-@@ -496,3 +508,67 @@ func TestAddCoAuthorToDescription(t *testing.T) {
+@@ -714,3 +726,67 @@ func TestIsFixupCommit(t *testing.T) {
  		})
  	}
  }
@@ -149,10 +149,10 @@ index fe3b227..5767a4a 100644
 +
 +	userConfig := config.GetDefaultConfig()
 +	userConfig.Git.DiffRenderers = []config.DiffRendererConfig{{Type: "extDiff", Command: config.DiffRendererCommandType(externalDiff + " --flag")}}
-+	instance := buildCommitCommands(commonDeps{userConfig: userConfig, appState: &config.AppState{}, repoPaths: &RepoPaths{worktreePath: repo}})
++	instance := buildCommitCommands(commonDeps{userConfig: userConfig, repoPaths: &RepoPaths{worktreePath: repo}})
 +
 +	show := func(hash string, env ...string) string {
-+		cmd := instance.ShowCmdObj(hash, nil, DiffModeRendered).GetCmd()
++		cmd := instance.ShowCmdObj(hash, false, nil, DiffModeRendered).GetCmd()
 +		for _, kv := range os.Environ() {
 +			if !strings.HasPrefix(kv, "GIT_EXTERNAL_DIFF=") {
 +				cmd.Env = append(cmd.Env, kv)

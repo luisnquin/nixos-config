@@ -1,6 +1,8 @@
+diff --git a/pkg/gui/presentation/commits.go b/pkg/gui/presentation/commits.go
+index 91b5162..d770a8b 100644
 --- a/pkg/gui/presentation/commits.go
 +++ b/pkg/gui/presentation/commits.go
-@@ -21,6 +21,11 @@
+@@ -21,6 +21,11 @@ import (
  	"github.com/stefanhaller/git-todo-parser/todo"
  )
  
@@ -12,7 +14,28 @@
  func GetCommitListDisplayStrings(
  	common *common.Common,
  	commits []*models.Commit,
-@@ -449,8 +454,18 @@
+@@ -378,14 +383,18 @@ type commitCells struct {
+ }
+ 
+ func (self commitCells) columns(reservedWidths reservedColumnWidths) []string {
++	commitText := self.message
++	if self.author != "" {
++		commitText = self.author + " " + commitText
++	}
++
+ 	return []string{
+ 		self.divergence,
+ 		utils.WithPadding(self.hash, reservedWidths.hash, utils.AlignLeft),
+ 		utils.WithPadding(self.bisect, reservedWidths.bisect, utils.AlignLeft),
+ 		utils.WithPadding(self.description, reservedWidths.description, utils.AlignLeft),
+ 		utils.WithPadding(self.action, reservedWidths.action, utils.AlignLeft),
+-		self.author,
+-		self.message,
++		commitText,
+ 	}
+ }
+ 
+@@ -503,6 +512,11 @@ func getCommitCells(
  		authorLength = common.UserConfig().Gui.CommitAuthorLongLength
  	}
  	author := authors.AuthorWithLength(commit.AuthorName, authorLength)
@@ -21,24 +44,6 @@
 +	}) {
 +		author = ""
 +	}
-+
-+	commitText := graphLine + mark + tagString + theme.DefaultTextColor.Sprint(name)
-+	if author != "" {
-+		commitText = author + " " + commitText
-+	}
  
--	cols := make([]string, 0, 7)
-+	cols := make([]string, 0, 6)
- 	cols = append(
- 		cols,
- 		divergenceString,
-@@ -458,8 +473,7 @@
- 		utils.WithPadding(bisectString, reservedWidths.bisect, utils.AlignLeft),
- 		utils.WithPadding(descriptionString, reservedWidths.description, utils.AlignLeft),
- 		utils.WithPadding(actionString, reservedWidths.action, utils.AlignLeft),
--		author,
--		graphLine+mark+tagString+theme.DefaultTextColor.Sprint(name),
-+		commitText,
- 	)
- 
- 	return cols
+ 	return commitCells{
+ 		divergence:  divergenceString,
