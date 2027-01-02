@@ -354,11 +354,11 @@
         "zon2nix": "zon2nix"
       },
       "locked": {
-        "lastModified": 1797581750,
-        "narHash": "sha256-ZNVNUekaHsRkpbIycB1Cs2nqMza9vBR6pZAqZOREhzA=",
+        "lastModified": 1798677182,
+        "narHash": "sha256-Um75Ouhezm/HpHyoLtKn4glsZLLXr0bGRGFAgGBc9PM=",
         "owner": "ghostty-org",
         "repo": "ghostty",
-        "rev": "18a63623ef8699cfe2c98e1c001935613c9d362d",
+        "rev": "4ec11bdae3f03915107a4903ec0b3ad8e9725e1f",
         "type": "github"
       },
       "original": {
@@ -1063,11 +1063,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798005845,
-        "narHash": "sha256-rIsZCNtX69UwUtzWCSPoAKdZxHiAnJx0MHiueylEz7o=",
+        "lastModified": 1798889785,
+        "narHash": "sha256-KoGdUy7yhind5iGxERfzWf0Xg4O/xy1XyJ5m445ZOnk=",
         "owner": "numtide",
         "repo": "llm-agents.nix",
-        "rev": "e5e483bbf77175d7f71e3e656021c6644bd2f774",
+        "rev": "63ee6d990d1cd28e4c58f75ae83eaee81b8895e7",
         "type": "github"
       },
       "original": {
